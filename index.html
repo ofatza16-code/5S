@@ -240,9 +240,36 @@ body{
 .sc-btn.sel.hi{background:var(--cyan)}
 .sc-foot{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:8px}
 
-.prev-box{margin-top:10px;position:relative;display:none}.prev-box.show{display:block}
-.prev-box img{width:100%;max-height:200px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}
-.prev-del{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.75);color:#fff;border:0;border-radius:6px;padding:4px 8px;font-size:11px;cursor:pointer}
+/* Multi-photo Preview Grid in Form */
+.prev-grid{
+  margin-top:10px;
+  display:none;
+  grid-template-columns:repeat(auto-fill,minmax(92px,1fr));
+  gap:8px;
+}
+.prev-grid.show{display:grid}
+.prev-card{
+  position:relative;aspect-ratio:1/1;border-radius:8px;overflow:hidden;
+  border:1px solid var(--line);background:var(--main-bg);
+}
+.prev-card img{width:100%;height:100%;object-fit:cover;display:block;cursor:pointer}
+.prev-del{
+  position:absolute;top:5px;right:5px;
+  background:rgba(0,0,0,.78);color:#fff;border:0;border-radius:5px;
+  padding:2px 6px;font-size:11px;line-height:1.3;cursor:pointer;
+}
+.prev-num{
+  position:absolute;bottom:4px;left:5px;
+  background:rgba(0,0,0,.7);color:#fff;font-size:10px;
+  padding:1px 5px;border-radius:4px;
+}
+.prev-add{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  aspect-ratio:1/1;border-radius:8px;border:1px dashed var(--line);
+  background:rgba(255,255,255,.02);color:var(--cyan);font-size:11px;cursor:pointer;
+  text-align:center;padding:6px;
+}
+.prev-add:hover{background:rgba(29,181,232,.08);border-color:var(--cyan)}
 
 /* Floating Submit Dock */
 .dock{
@@ -511,9 +538,10 @@ select.date-sel{
 </div>
 
 <!-- Lightbox ดูรูปขยาย -->
-<div class="modal" id="modal" onclick="this.classList.remove('on')">
-  <img id="m-img" src="">
+<div class="modal" id="modal">
+  <img id="m-img" src="" alt="">
   <p id="m-cap"></p>
+  <button type="button" class="btn-ghost" id="m-close" style="margin-top:12px">ปิดหน้าต่าง</button>
 </div>
 
 <script>
@@ -525,6 +553,7 @@ var det=("BarcodeDetector" in window)?new BarcodeDetector({formats:["qr_code"]})
 var CATS=["สะสาง","สะดวก","สะอาด","สุขลักษณะ","สร้างนิสัย"];
 var CAT_COLS=["#9d7ff7","#0b84f3","#1db5e8","#6366f1","#14b8a6"];
 var KEYS=["1.1","1.2","2.1","2.2","3.1","3.2","4.1","4.2","5.1","5.2"];
+var MAX_PIXELS=5000000; /* จำกัดขนาดรูปสูงสุด 5 ล้านพิกเซล */
 
 var ITEMS=[
   {cat:0,k:"1.1",t:"แยกของที่จำเป็นและไม่จำเป็นออกจากกันอย่างชัดเจน"},
@@ -558,11 +587,11 @@ function tab(n){
 $("n1").onclick=function(){tab(1)};
 $("n2").onclick=function(){tab(2)};
 
-tab(1);
+tab(2);
 
 /* ---------- Load Master Areas ---------- */
 function msg(t,bad){$("msg").textContent=t||"";$("msg").className="msg"+(bad?" bad":"")}
-google.script.run.withSuccessHandler(function(l){AREAS=l}).withFailureHandler(function(e){msg("โหลดรายชื่อพื้นที่ไม่ได้: "+e.message,true)}).getAreas();
+google.script.run.withSuccessHandler(function(l){AREAS=Array.isArray(l)?l:[]}).withFailureHandler(function(e){msg("โหลดรายชื่อพื้นที่ไม่ได้: "+e.message,true)}).getAreas();
 
 function findArea(t){
   var m=String(t).match(/area\s*0*(\d{1,2})/i);if(!m)return null;
@@ -591,7 +620,7 @@ function openForm(area){
         '<div class="q-top">'+
           '<div class="q-txt"><span class="q-idx num">'+it.k+'</span>'+it.t+'</div>'+
           '<label class="cam-btn" id="cb-'+it.k+'">📷 ถ่ายรูป'+
-            '<input type="file" accept="image/*" capture="environment" hidden onchange="pickPhoto(\''+it.k+'\',this)">'+
+            '<input type="file" id="inp-'+it.k+'" accept="image/*" capture="environment" multiple hidden onchange="pickPhoto(\''+it.k+'\',this)">'+
           '</label>'+
         '</div>'+
         '<div class="sc-grid">'+btns+'</div>'+
@@ -599,10 +628,7 @@ function openForm(area){
           '<span>0 = ปรับปรุง · 10 = ดีเยี่ยม</span>'+
           '<span id="st-'+it.k+'">ยังไม่ได้ให้คะแนน</span>'+
         '</div>'+
-        '<div class="prev-box" id="pv-'+it.k+'">'+
-          '<img id="im-'+it.k+'" src="">'+
-          '<button type="button" class="prev-del" onclick="delPhoto(\''+it.k+'\')">ลบรูป</button>'+
-        '</div>'+
+        '<div class="prev-grid" id="pv-'+it.k+'"></div>'+
       '</div>';
     });
     html+='</div>';
@@ -643,34 +669,70 @@ function updateSummary(){
   $("p-bar").style.width=(cnt*10)+"%";
 }
 
-function pickPhoto(k,inp){
-  var f=inp.files&&inp.files[0];
-  if(!f)return;
-  var url=URL.createObjectURL(f),img=new Image();
+function resizeTo5MP(file,cb){
+  var url=URL.createObjectURL(file),img=new Image();
   img.onload=function(){
-    var max=1024,w=img.naturalWidth,h=img.naturalHeight;
-    var r=Math.min(1,max/Math.max(w,h));
+    var w=img.naturalWidth,h=img.naturalHeight;
+    var px=w*h;
+    var scale=px>MAX_PIXELS?Math.sqrt(MAX_PIXELS/px):1;
     var c=document.createElement("canvas");
-    c.width=Math.round(w*r);c.height=Math.round(h*r);
+    c.width=Math.max(1,Math.round(w*scale));
+    c.height=Math.max(1,Math.round(h*scale));
     c.getContext("2d").drawImage(img,0,0,c.width,c.height);
     var b64=c.toDataURL("image/jpeg",0.78);
-    PHOTOS[k]=b64;
-    $("im-"+k).src=b64;
-    $("pv-"+k).classList.add("show");
-    $("cb-"+k).classList.add("has");
-    $("cb-"+k).firstChild.textContent="✓ แนบรูปแล้ว";
     URL.revokeObjectURL(url);
+    cb(b64);
   };
+  img.onerror=function(){URL.revokeObjectURL(url);cb(null)};
   img.src=url;
+}
+
+function renderPhotoList(k){
+  var list=PHOTOS[k]||[];
+  var grid=$("pv-"+k);
+  var btn=$("cb-"+k);
+  if(!list.length){
+    grid.classList.remove("show");
+    grid.innerHTML="";
+    btn.classList.remove("has");
+    btn.firstChild.textContent="📷 ถ่ายรูป";
+    return;
+  }
+  btn.classList.add("has");
+  btn.firstChild.textContent="📷 +เพิ่มรูป ("+list.length+")";
+  var cards=list.map(function(src,idx){
+    var cap=esc((CUR_AREA?CUR_AREA[0]+" · ":"")+"ข้อ "+k+" รูปที่ "+(idx+1));
+    return '<div class="prev-card">'+
+      '<img src="'+src+'" alt="'+cap+'" onclick="showImg(\''+src+'\',\''+cap+'\',event)">'+
+      '<span class="prev-num num">#'+(idx+1)+'</span>'+
+      '<button type="button" class="prev-del" onclick="delPhoto(\''+k+'\','+idx+')">ลบ</button>'+
+    '</div>';
+  }).join("");
+  cards+='<label class="prev-add" for="inp-'+k+'">+ ถ่ายเพิ่ม</label>';
+  grid.innerHTML=cards;
+  grid.classList.add("show");
+}
+
+function pickPhoto(k,inp){
+  var files=inp.files?Array.prototype.slice.call(inp.files):[];
+  if(!files.length)return;
+  if(!Array.isArray(PHOTOS[k]))PHOTOS[k]=[];
+  var pending=files.length;
+  files.forEach(function(f){
+    resizeTo5MP(f,function(b64){
+      if(b64)PHOTOS[k].push(b64);
+      pending--;
+      if(pending===0)renderPhotoList(k);
+    });
+  });
   inp.value="";
 }
 
-function delPhoto(k){
-  delete PHOTOS[k];
-  $("im-"+k).src="";
-  $("pv-"+k).classList.remove("show");
-  $("cb-"+k).classList.remove("has");
-  $("cb-"+k).firstChild.textContent="📷 ถ่ายรูป";
+function delPhoto(k,idx){
+  if(!Array.isArray(PHOTOS[k]))return;
+  PHOTOS[k].splice(idx,1);
+  if(!PHOTOS[k].length)delete PHOTOS[k];
+  renderPhotoList(k);
 }
 
 $("f-sub").onclick=function(){
@@ -693,7 +755,7 @@ $("f-sub").onclick=function(){
   };
 
   google.script.run.withSuccessHandler(function(res){
-    alert("บันทึกผลการตรวจ "+CUR_AREA[0]+" เรียบร้อยแล้ว (รวม "+res.total+" คะแนน)");
+    alert("บันทึกผลการตรวจ "+CUR_AREA[0]+" เรียบร้อยแล้ว (รวม "+(res&&res.total!=null?res.total:updateTot())+" คะแนน)");
     DASH=null;
     $("form-box").style.display="none";
     $("dock").classList.remove("on");
@@ -706,6 +768,10 @@ $("f-sub").onclick=function(){
     $("f-msg").className="msg bad";
   }).submitAudit(payload);
 };
+
+function updateTot(){
+  return Object.values(SCORES).reduce(function(a,b){return a+b},0);
+}
 
 /* ---------- QR Scanner ---------- */
 function accept(t){
@@ -782,221 +848,270 @@ if(!canLive())photoMode();
 function showImg(url,cap,e){
   if(e)e.stopPropagation();
   $("m-img").src=url;
-  $("m-cap").textContent=cap;
+  $("m-cap").textContent=cap||"";
   $("modal").classList.add("on");
 }
+function closeModal(){$("modal").classList.remove("on")}
+$("modal").onclick=function(e){if(e.target===$("modal"))closeModal()};
+$("m-close").onclick=closeModal;
+document.addEventListener("keydown",function(e){if(e.key==="Escape")closeModal()});
 
 function loadDash(){
   $("tbl-body").innerHTML='<tr><td colspan="5" class="empty">กำลังโหลดข้อมูล...</td></tr>';
-  google.script.run.withSuccessHandler(function(d){
-    DASH=d;var ds=[];d.rows.forEach(function(r){if(ds.indexOf(r.d)<0)ds.push(r.d)});ds.sort();
-    DASH.dates=ds;var s=$("dsel");s.innerHTML="";
-    ds.slice().reverse().forEach(function(x){var o=document.createElement("option");o.value=x;o.textContent=fmt(x);s.appendChild(o)});
+  google.script.run.withSuccessHandler(function(data){
+    var rows=(data&&Array.isArray(data.rows))?data.rows:[];
+    var target=(data&&typeof data.target==="number")?data.target:90;
+    var ds=[];
+    rows.forEach(function(r){if(r&&r.d&&ds.indexOf(r.d)<0)ds.push(r.d)});
+    ds.sort();
+    DASH={rows:rows,target:target,dates:ds};
+    var s=$("dsel");
+    s.innerHTML="";
+    ds.slice().reverse().forEach(function(x){
+      var o=document.createElement("option");
+      o.value=x;o.textContent=fmt(x);
+      s.appendChild(o);
+    });
     render();
   }).withFailureHandler(function(e){
     $("tbl-body").innerHTML='<tr><td colspan="5" class="empty">โหลดข้อมูลไม่ได้: '+e.message+'</td></tr>';
   }).getDashboard();
 }
 
-function fmt(d){var p=d.split("-");return p[2]+"/"+p[1]+"/"+p[0]}
-function pc(x){return Math.round(x*100)+"%"}
-function avg(a){return a.length?a.reduce(function(x,y){return x+y},0)/a.length:0}
-$("dsel").onchange=render;
+function fmt(d){
+  if(!d||String(d).indexOf("-")<0)return d||"-";
+  var p=String(d).split("-");
+  return p[2]+"/"+p[1]+"/"+p[0];
+}
+function pc(x){return Math.round((x||0)*100)+"%"}
+function avg(a){
+  if(!a||!a.length)return 0;
+  return a.reduce(function(s,n){return s+Number(n||0)},0)/a.length;
+}
+function catSums(sc){
+  var arr=Array.isArray(sc)?sc:[];
+  return [
+    (Number(arr[0])||0)+(Number(arr[1])||0),
+    (Number(arr[2])||0)+(Number(arr[3])||0),
+    (Number(arr[4])||0)+(Number(arr[5])||0),
+    (Number(arr[6])||0)+(Number(arr[7])||0),
+    (Number(arr[8])||0)+(Number(arr[9])||0)
+  ];
+}
+function esc(s){
+  return String(s==null?"":s)
+    .replace(/&/g,"&amp;")
+    .replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;");
+}
 
-$("q-search").oninput=function(){
-  QUERY=this.value.trim().toLowerCase();
-  if(DASH)render();
-};
-
-$("ftabs").onclick=function(e){
-  if(e.target.tagName!=="BUTTON")return;
-  FILTER=e.target.dataset.f;
-  $("ftabs").querySelectorAll("button").forEach(function(b){b.classList.remove("on")});
-  e.target.classList.add("on");
-  if(DASH)render();
-};
+function flattenPhotos(photos){
+  var out=[];
+  if(!photos||typeof photos!=="object")return out;
+  Object.keys(photos).forEach(function(k){
+    var val=photos[k];
+    if(Array.isArray(val)){
+      val.forEach(function(u,idx){if(u)out.push({k:k,url:u,num:idx+1,multi:val.length>1})});
+    }else if(val){
+      out.push({k:k,url:val,num:1,multi:false});
+    }
+  });
+  return out;
+}
 
 function render(){
-  if(!DASH||!DASH.dates.length){
-    $("area-chart").innerHTML='<div class="empty">ยังไม่มีข้อมูลการตรวจในระบบ</div>';
-    $("tbl-body").innerHTML='<tr><td colspan="5" class="empty">ยังไม่มีข้อมูลการตรวจในระบบ</td></tr>';
-    return;
-  }
-  var t=DASH.target,day=$("dsel").value||DASH.dates[DASH.dates.length-1];
-  $("target-lbl").textContent="Target "+pc(t);
+  if(!DASH)return;
+  var target=DASH.target||90;
+  $("target-lbl").textContent="เป้าหมาย "+target+"%";
 
-  var rsAll=DASH.rows.filter(function(r){return r.d===day});
-  var rs=rsAll.filter(function(r){
-    if(FILTER==="ok"&&!r.ok)return false;
-    if(FILTER==="no"&&r.ok)return false;
-    if(QUERY&&(r.code.toLowerCase().indexOf(QUERY)<0&&r.name.toLowerCase().indexOf(QUERY)<0))return false;
+  var selDate=$("dsel").value||(DASH.dates.length?DASH.dates[DASH.dates.length-1]:"");
+  var dayRows=DASH.rows.filter(function(r){return !selDate||r.d===selDate});
+
+  var q=QUERY.trim().toLowerCase();
+  var filtered=dayRows.filter(function(r){
+    var tot=Number(r.tot)!=null&&!isNaN(Number(r.tot))?Number(r.tot):avg(r.scores)*10;
+    var passed=tot>=target;
+    if(FILTER==="ok"&&!passed)return false;
+    if(FILTER==="no"&&passed)return false;
+    if(q){
+      var hay=((r.code||"")+" "+(r.name||"")).toLowerCase();
+      if(hay.indexOf(q)<0)return false;
+    }
     return true;
   });
 
-  // 1. Donut Chart & Breakdown
-  var avgPct=avg(rsAll.map(function(r){return r.pct}));
-  $("d-avg").textContent=pc(avgPct);
-  var nTot=rsAll.length||1;
-  var nPass=rsAll.filter(function(r){return r.pct>=t}).length;
-  var nWarn=rsAll.filter(function(r){return r.pct<t&&r.pct>=t-0.15}).length;
-  var nFail=rsAll.length-nPass-nWarn;
-  $("d-pass").textContent=Math.round(nPass/nTot*100)+"%";
-  $("d-warn").textContent=Math.round(nWarn/nTot*100)+"%";
-  $("d-fail").textContent=Math.round(nFail/nTot*100)+"%";
-  drawDonut([nPass,nWarn,nFail]);
-
-  // 2. Stacked Bar Chart แบ่งตาม Area เหมือนเดิม
-  var sortedByCode=rsAll.slice().sort(function(a,b){return a.code<b.code?-1:1});
-  drawStackedArea(sortedByCode);
-
-  // 3. Table Rows
-  $("row-cnt").textContent=rs.length+" รายการ";
-  var sorted=rs.slice().sort(function(a,b){return a.code<b.code?-1:1});
-  var html="";
-  sorted.forEach(function(r,idx){
-    var pCount=r.photos?Object.keys(r.photos).length:0;
-    var detHtml='<div class="det-scores">';
-    r.s.forEach(function(v,i){
-      var hasP=r.photos&&r.photos[KEYS[i]];
-      detHtml+='<div class="det-cell'+(v<7?' low':'')+'"><em>'+KEYS[i]+(hasP?' 📷':'')+'</em><b class="num">'+v+'</b></div>';
-    });
-    detHtml+='</div>';
-
-    if(pCount>0){
-      detHtml+='<div class="p-grid">';
-      KEYS.forEach(function(k){
-        if(r.photos[k]){
-          var cap=r.code+' · ข้อ '+k;
-          detHtml+='<div class="p-card" onclick="showImg(\''+r.photos[k]+'\',\''+cap+'\',event)">'+
-            '<img src="'+r.photos[k]+'" loading="lazy"><span>ข้อ '+k+'</span></div>';
-        }
-      });
-      detHtml+='</div>';
-    }
-
-    html+='<tr class="row-main" onclick="toggleRow('+idx+')">'+
-      '<td class="c-name">'+r.name+'</td>'+
-      '<td class="num">'+r.code+'</td>'+
-      '<td class="c-score num">'+r.total+' ('+pc(r.pct)+')</td>'+
-      '<td>'+(pCount>0?'📷 '+pCount+' รูป':'–')+'</td>'+
-      '<td style="color:'+(r.ok?'var(--cyan)':'var(--purple)')+';font-weight:600">'+(r.ok?'Pass':'Action')+'</td>'+
-    '</tr>'+
-    '<tr class="row-det" id="rdet-'+idx+'">'+
-      '<td colspan="5"><div class="det-inner">'+detHtml+'</div></td>'+
-    '</tr>';
-  });
-  $("tbl-body").innerHTML=html||'<tr><td colspan="5" class="empty">ไม่พบข้อมูลที่ตรงตามเงื่อนไข</td></tr>';
-
-  // 4. Multi-Color Bar Chart (Bottom Right)
-  drawBarChart(sorted);
+  renderDonut(dayRows,target);
+  renderStackedChart(dayRows);
+  renderTable(filtered,target);
+  renderBarChart(filtered,target);
 }
 
-function toggleRow(idx){
-  var el=$("rdet-"+idx);
+function renderDonut(rows,target){
+  var svg=$("donut-svg");
+  if(!rows.length){
+    svg.innerHTML='<circle cx="95" cy="95" r="70" fill="none" stroke="#3a3e48" stroke-width="18"/>';
+    $("d-avg").textContent="–";
+    $("d-pass").textContent="0%";
+    $("d-warn").textContent="0%";
+    $("d-fail").textContent="0%";
+    return;
+  }
+  var nearFloor=Math.max(0,target-10);
+  var passCnt=0,warnCnt=0,failCnt=0,sumTot=0;
+  rows.forEach(function(r){
+    var tot=Number(r.tot)||0;
+    sumTot+=tot;
+    if(tot>=target)passCnt++;
+    else if(tot>=nearFloor)warnCnt++;
+    else failCnt++;
+  });
+  var n=rows.length;
+  var pPass=passCnt/n,pWarn=warnCnt/n,pFail=failCnt/n;
+  $("d-avg").textContent=Math.round(sumTot/n);
+  $("d-pass").textContent=pc(pPass);
+  $("d-warn").textContent=pc(pWarn);
+  $("d-fail").textContent=pc(pFail);
+
+  var radius=70,cx=95,cy=95,stroke=18;
+  var circ=2*Math.PI*radius;
+  var segs=[
+    {val:pPass,col:"#9d7ff7"},
+    {val:pWarn,col:"#0b84f3"},
+    {val:pFail,col:"#1db5e8"}
+  ];
+  var offset=0,parts=['<circle cx="'+cx+'" cy="'+cy+'" r="'+radius+'" fill="none" stroke="#333741" stroke-width="'+stroke+'"/>'];
+  segs.forEach(function(sg){
+    if(sg.val<=0)return;
+    var len=sg.val*circ;
+    parts.push('<circle cx="'+cx+'" cy="'+cy+'" r="'+radius+'" fill="none" stroke="'+sg.col+'" stroke-width="'+stroke+'" stroke-dasharray="'+len.toFixed(2)+' '+circ.toFixed(2)+'" stroke-dashoffset="'+(-offset).toFixed(2)+'" transform="rotate(-90 '+cx+' '+cy+')"/>');
+    offset+=len;
+  });
+  svg.innerHTML=parts.join("");
+}
+
+function renderStackedChart(rows){
+  var leg=$("cat-leg");
+  leg.innerHTML=CATS.map(function(c,i){
+    return '<span><i style="background:'+CAT_COLS[i]+'"></i>'+esc(c)+'</span>';
+  }).join("");
+
+  if(!rows.length){
+    $("area-chart").innerHTML='<div class="empty">ไม่มีข้อมูลการตรวจในวันที่เลือก</div>';
+    return;
+  }
+  var barW=38,gap=24,leftPad=34,topPad=16,botPad=36,plotH=160;
+  var w=Math.max(420,leftPad+rows.length*(barW+gap)+16);
+  var h=topPad+plotH+botPad;
+  var g=[];
+
+  [0,25,50,75,100].forEach(function(tick){
+    var y=topPad+plotH-(tick/100)*plotH;
+    g.push('<line x1="'+leftPad+'" y1="'+y.toFixed(1)+'" x2="'+(w-8)+'" y2="'+y.toFixed(1)+'" stroke="#3a3e48" stroke-dasharray="3 3"/>');
+    g.push('<text x="'+(leftPad-6)+'" y="'+(y+4).toFixed(1)+'" fill="#8e95a2" font-size="11" text-anchor="end">'+tick+'</text>');
+  });
+
+  rows.forEach(function(r,idx){
+    var x=leftPad+10+idx*(barW+gap);
+    var sums=catSums(r.scores);
+    var curY=topPad+plotH;
+    sums.forEach(function(val,ci){
+      var sh=Math.max(0,(val/100)*plotH);
+      curY-=sh;
+      g.push('<rect x="'+x+'" y="'+curY.toFixed(1)+'" width="'+barW+'" height="'+sh.toFixed(1)+'" rx="2" fill="'+CAT_COLS[ci]+'"><title>'+esc(r.code)+' · '+CATS[ci]+': '+val+'/20</title></rect>');
+    });
+    var lbl=(r.code||"").replace(/^Area\s*/i,"A");
+    g.push('<text x="'+(x+barW/2)+'" y="'+(topPad+plotH+18)+'" fill="#f1f3f5" font-size="11" text-anchor="middle">'+esc(lbl)+'</text>');
+  });
+
+  $("area-chart").innerHTML='<svg width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'">'+g.join("")+'</svg>';
+}
+
+function renderTable(rows,target){
+  $("row-cnt").textContent=rows.length+" พื้นที่";
+  if(!rows.length){
+    $("tbl-body").innerHTML='<tr><td colspan="5" class="empty">ไม่พบข้อมูลที่ตรงกับเงื่อนไข</td></tr>';
+    return;
+  }
+  var html="";
+  rows.forEach(function(r,idx){
+    var tot=Number(r.tot)||0;
+    var ok=tot>=target;
+    var pList=flattenPhotos(r.photos);
+    var badge=ok
+      ?'<span style="color:var(--cyan);font-weight:600">Passed</span>'
+      :'<span style="color:var(--bad);font-weight:600">Failed</span>';
+
+    html+='<tr class="row-main" onclick="toggleDet('+idx+')">'+
+      '<td class="c-name">'+esc(r.name||"-")+'</td>'+
+      '<td class="num">'+esc(r.code||"-")+'</td>'+
+      '<td class="c-score num">'+tot+' / 100</td>'+
+      '<td class="num">'+(pList.length?pList.length+" รูป":"–")+'</td>'+
+      '<td>'+badge+'</td>'+
+    '</tr>';
+
+    var scArr=Array.isArray(r.scores)?r.scores:[];
+    var cells=KEYS.map(function(k,ki){
+      var v=Number(scArr[ki])||0;
+      return '<div class="det-cell'+(v<=4?" low":"")+'"><em>'+k+'</em><b class="num">'+v+'</b></div>';
+    }).join("");
+
+    var pHtml="";
+    if(pList.length){
+      pHtml='<div class="p-grid">'+pList.map(function(p){
+        var lbl="ข้อ "+p.k+(p.multi?" ("+p.num+")":"");
+        var cap=esc((r.code||"")+" · "+lbl);
+        return '<div class="p-card" onclick="showImg(\''+esc(p.url)+'\',\''+cap+'\',event)"><img src="'+esc(p.url)+'" alt="'+cap+'"><span>'+esc(lbl)+'</span></div>';
+      }).join("")+'</div>';
+    }
+
+    html+='<tr class="row-det" id="det-'+idx+'"><td colspan="5"><div class="det-inner"><div class="det-scores">'+cells+'</div>'+pHtml+'</div></td></tr>';
+  });
+  $("tbl-body").innerHTML=html;
+}
+
+function toggleDet(idx){
+  var el=$("det-"+idx);
   if(el)el.classList.toggle("open");
 }
 
-/* ---------- Stacked Bar Chart แบ่งตาม Area ---------- */
-function drawStackedArea(rs){
-  var box=$("area-chart");
-  if(!rs.length){
-    box.innerHTML='<div class="empty">ไม่มีข้อมูลพื้นที่ในวันที่เลือก</div>';
-    $("cat-leg").innerHTML="";
+function renderBarChart(rows,target){
+  if(!rows.length){
+    $("bar-chart").innerHTML='<div class="empty">ไม่มีข้อมูลกราฟ</div>';
     return;
   }
-  var n=rs.length,L=34,maxVal=110;
-  var pitch=Math.max(36,Math.min(54,Math.floor((box.clientWidth||640-L)/n)));
-  var bw=Math.min(32,Math.round(pitch*.64));
-  var W=Math.max(box.clientWidth||640,L+n*pitch+12);
-  var top=24,ph=195,labH=108,H=top+ph+labH+20;
-  var y=function(v){return top+ph-(v/maxVal)*ph};
+  var barH=22,gap=10,leftPad=56,rightPad=38,topPad=8;
+  var w=330,h=topPad+rows.length*(barH+gap)+8;
+  var innerW=w-leftPad-rightPad;
+  var out=[];
 
-  var svg='<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'">';
-  for(var g=0;g<=100;g+=25){
-    var yy=y(g);
-    svg+='<line x1="'+L+'" x2="'+W+'" y1="'+yy+'" y2="'+yy+'" stroke="#3a3e48" stroke-width="1"/>'+
-      '<text x="'+(L-6)+'" y="'+(yy+3)+'" text-anchor="end" fill="#8e95a2" font-size="9">'+g+'</text>';
-  }
-
-  rs.forEach(function(r,i){
-    var cx=L+i*pitch+pitch/2;
-    var acc=0;
-    r.cat.forEach(function(v,k){
-      if(v<=0)return;
-      var y1=y(acc+v),h=y(acc)-y1;
-      svg+='<rect x="'+(cx-bw/2)+'" y="'+y1+'" width="'+bw+'" height="'+Math.max(0,h)+'" rx="2" fill="'+CAT_COLS[k]+'"/>';
-      if(h>12)svg+='<text x="'+cx+'" y="'+(y1+h/2+3.5)+'" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="700">'+v+'</text>';
-      acc+=v;
-    });
-
-    // เปอร์เซ็นต์รวมด้านบนแท่ง
-    svg+='<text x="'+cx+'" y="'+(y(acc)-6)+'" text-anchor="middle" fill="#1db5e8" font-size="10" font-weight="700">'+Math.round(r.pct*100)+'%</text>';
-
-    // ชื่อพื้นที่แนวตั้ง + รหัส Area ด้านล่าง
-    var shortName=r.name.length>16?r.name.slice(0,15)+'…':r.name;
-    svg+='<text transform="translate('+(cx+3)+','+(top+ph+8)+') rotate(-90)" text-anchor="end" fill="#cbd5e1" font-size="9.5">'+shortName+'</text>';
-    svg+='<text x="'+cx+'" y="'+(H-6)+'" text-anchor="middle" fill="#8e95a2" font-size="9" font-weight="600">'+r.code.replace("Area ","A")+'</text>';
+  rows.forEach(function(r,i){
+    var tot=Math.max(0,Math.min(100,Number(r.tot)||0));
+    var y=topPad+i*(barH+gap);
+    var fillW=(tot/100)*innerW;
+    var col=tot>=target?"#1db5e8":(tot>=target-10?"#9d7ff7":"#f43f5e");
+    out.push('<text x="'+(leftPad-8)+'" y="'+(y+barH/2+4)+'" fill="#8e95a2" font-size="11" text-anchor="end">'+esc((r.code||"").replace(/^Area\s*/i,"A"))+'</text>');
+    out.push('<rect x="'+leftPad+'" y="'+y+'" width="'+innerW+'" height="'+barH+'" rx="4" fill="#23262d"/>');
+    out.push('<rect x="'+leftPad+'" y="'+y+'" width="'+fillW.toFixed(1)+'" height="'+barH+'" rx="4" fill="'+col+'"/>');
+    out.push('<text x="'+(leftPad+innerW+6)+'" y="'+(y+barH/2+4)+'" fill="#f1f3f5" font-size="11" font-weight="600">'+tot+'</text>');
   });
 
-  svg+='</svg>';
-  box.innerHTML=svg;
-
-  $("cat-leg").innerHTML=CATS.map(function(c,k){
-    return '<span><i style="background:'+CAT_COLS[k]+'"></i>'+(k+1)+'. '+c+'</span>';
-  }).join("");
+  $("bar-chart").innerHTML='<svg width="100%" viewBox="0 0 '+w+' '+h+'" style="display:block">'+out.join("")+'</svg>';
 }
 
-/* ---------- SVG Chart 2: Donut Ring ---------- */
-function drawDonut(vals){
-  var tot=vals.reduce(function(a,b){return a+b},0);
-  var cx=95,cy=95,r=72,sw=22,C=2*Math.PI*r;
-  var cols=["#9d7ff7","#0b84f3","#1db5e8"];
-  var svg='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="#3a3e48" stroke-width="'+sw+'"/>';
-  if(tot>0){
-    var off=0;
-    vals.forEach(function(v,i){
-      if(!v)return;
-      var len=(v/tot)*C;
-      svg+='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+cols[i]+'" stroke-width="'+sw+'" '+
-        'stroke-dasharray="'+len+' '+(C-len)+'" stroke-dashoffset="'+(-off)+'" transform="rotate(-90 '+cx+' '+cy+')"/>';
-      off+=len;
-    });
-  }
-  $("donut-svg").innerHTML=svg;
-}
-
-/* ---------- SVG Chart 3: Multi-color Bar Chart ---------- */
-function drawBarChart(rs){
-  var list=rs.slice(0,8);
-  var W=340,H=210,L=32,B=24,T=12;
-  var cols=["#1db5e8","#0b84f3","#9d7ff7"];
-  var svg='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block">';
-
-  [0,25,50,75,100].forEach(function(g){
-    var yy=T+(1-g/100)*(H-T-B);
-    svg+='<text x="'+(L-6)+'" y="'+(yy+3)+'" text-anchor="end" fill="#8e95a2" font-size="9">'+g+'</text>';
-  });
-
-  if(list.length){
-    var slot=(W-L)/list.length;
-    var bw=Math.min(26,slot*0.62);
-    list.forEach(function(r,i){
-      var bh=(r.total/100)*(H-T-B);
-      var bx=L+i*slot+(slot-bw)/2;
-      var by=H-B-bh;
-      var c=cols[i%3];
-      svg+='<rect x="'+bx+'" y="'+by+'" width="'+bw+'" height="'+bh+'" rx="2" fill="'+c+'"/>'+
-        '<text x="'+(bx+bw/2)+'" y="'+(H-8)+'" text-anchor="middle" fill="#8e95a2" font-size="9">'+r.code.replace("Area ","A")+'</text>';
-    });
-  }
-  svg+='</svg>';
-  $("bar-chart").innerHTML=svg;
-}
-
-var rz=0;
-window.addEventListener("resize",function(){
-  clearTimeout(rz);
-  rz=setTimeout(function(){if(DASH&&$("v-dash").className.indexOf("on")>-1)render()},150);
+$("dsel").onchange=render;
+$("q-search").oninput=function(e){
+  QUERY=e.target.value||"";
+  if(!document.getElementById("v-dash").classList.contains("on"))tab(2);
+  else render();
+};
+$("ftabs").querySelectorAll("button").forEach(function(btn){
+  btn.onclick=function(){
+    FILTER=btn.getAttribute("data-f")||"all";
+    $("ftabs").querySelectorAll("button").forEach(function(b){b.classList.remove("on")});
+    btn.classList.add("on");
+    render();
+  };
 });
 </script>
 </body>
