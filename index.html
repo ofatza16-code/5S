@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<style>
+:root{
+  --sb-bg:#f4f5f7;
+  --sb-active:#23262d;
+  --sb-line:#e2e5ec;
+  --sb-ink:#8c93a0;
+  --main-bg:#2b2e36;
+  --card-bg:#23262d;
+  --card-hover:#323640;
+  --line:#3a3e48;
+  --ink:#f1f3f5;
+  --mut:#8e95a2;
+  --cyan:#1db5e8;
+  --blue:#0b84f3;
+  --purple:#9d7ff7;
+  --ok:#1db5e8;
+  --warn:#f59e0b;
+  --bad:#f43f5e;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%}
+body{
+  background:var(--main-bg);
+  color:var(--ink);
+  font-family:'Inter','IBM Plex Sans Thai',system-ui,sans-serif;
+  line-height:1.5;
+  display:flex;
+  min-height:100vh;
+}
+.num{font-variant-numeric:tabular-nums}
+
+/* ========== LEFT SIDEBAR ========== */
+.sidebar{
+  width:210px;
+  background:var(--sb-bg);
+  display:flex;
+  flex-direction:column;
+  flex-shrink:0;
+  border-right:1px solid var(--sb-line);
+  z-index:40;
+}
+.sb-menu{display:flex;flex-direction:column}
+.sb-item{
+  display:flex;align-items:center;gap:14px;
+  padding:16px 20px;
+  border:0;border-bottom:1px solid var(--sb-line);
+  background:transparent;
+  color:var(--sb-ink);
+  font:inherit;font-size:14px;font-weight:500;
+  cursor:pointer;text-align:left;transition:.15s;
+}
+.sb-item svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.75;flex-shrink:0}
+.sb-item:hover{background:#ebedf2;color:#4b5563}
+.sb-item.on{
+  background:var(--sb-active);
+  color:var(--cyan);
+  border-bottom-color:var(--sb-active);
+  font-weight:600;
+}
+.sb-foot{margin-top:auto;padding:16px 14px}
+.sb-search{
+  display:flex;align-items:center;gap:8px;
+  background:#9aa3b2;
+  border-radius:99px;
+  padding:7px 12px;
+}
+.sb-search svg{width:15px;height:15px;stroke:#fff;fill:none;stroke-width:2;flex-shrink:0}
+.sb-search input{
+  border:0;background:transparent;color:#fff;
+  font:inherit;font-size:13px;width:100%;outline:none;
+}
+.sb-search input::placeholder{color:rgba(255,255,255,.8)}
+
+@media (max-width:860px){
+  body{flex-direction:column;padding-bottom:84px}
+  .sidebar{
+    width:100%;flex-direction:row;align-items:center;justify-content:space-between;
+    position:sticky;top:0;border-right:0;border-bottom:1px solid var(--sb-line);
+  }
+  .sb-menu{flex-direction:row;flex:1}
+  .sb-item{flex:1;justify-content:center;padding:13px 10px;border-bottom:0;border-right:1px solid var(--sb-line)}
+  .sb-foot{display:none}
+}
+
+/* ========== MAIN WORKSPACE ========== */
+.main{
+  flex:1;min-width:0;
+  padding:24px 28px 96px;
+  overflow-x:hidden;
+}
+@media (max-width:860px){.main{padding:16px 14px 96px}}
+.view{display:none}.view.on{display:block;animation:fadeIn .2s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+.sec-hd{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  margin-bottom:14px;
+}
+.sec-hd h2{margin:0;font-size:17px;font-weight:600;color:var(--ink);letter-spacing:-.2px}
+
+/* ========== VIEW 1: QR SCANNER & FORM ========== */
+.scan-wrap{max-width:480px;margin:12px auto 0}
+.panel{
+  background:var(--card-bg);
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:22px;
+  margin-bottom:16px;
+}
+.cam-box{
+  position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;
+  background:#191b20;border:1px solid var(--line);
+}
+.cam-box video{width:100%;height:100%;object-fit:cover;display:none}
+.cam-box.live video{display:block}
+.cam-ph{
+  position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:12px;
+  color:var(--mut);text-align:center;padding:28px;font-size:13px;
+}
+.cam-box.live .cam-ph{display:none}
+.reticle{position:absolute;inset:18%;display:none;pointer-events:none}
+.cam-box.live .reticle{display:block}
+.reticle i{position:absolute;width:26px;height:26px;border:3px solid var(--cyan)}
+.reticle i:nth-child(1){top:0;left:0;border-right:0;border-bottom:0}
+.reticle i:nth-child(2){top:0;right:0;border-left:0;border-bottom:0}
+.reticle i:nth-child(3){bottom:0;left:0;border-right:0;border-top:0}
+.reticle i:nth-child(4){bottom:0;right:0;border-left:0;border-top:0}
+.reticle b{
+  position:absolute;left:4%;right:4%;height:2px;
+  background:linear-gradient(90deg,transparent,var(--cyan),transparent);
+  box-shadow:0 0 12px var(--cyan);
+  animation:sc 2.2s ease-in-out infinite alternate;
+}
+@keyframes sc{from{top:6%}to{top:94%}}
+
+.btn{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  width:100%;font:inherit;font-weight:600;font-size:14px;
+  padding:13px 16px;border:0;border-radius:10px;
+  background:linear-gradient(135deg,var(--blue),var(--cyan));
+  color:#fff;cursor:pointer;margin-top:16px;transition:.15s;
+}
+.btn:active{opacity:.88}
+.btn.off{opacity:.45;pointer-events:none}
+.msg{font-size:13px;color:var(--mut);margin-top:10px;min-height:18px;text-align:center}
+.msg.bad{color:var(--bad)}
+#fb{display:none}
+
+/* Audit Form */
+.form-top{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+  padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--line);
+}
+.area-tag{
+  display:inline-block;font-size:11px;font-weight:700;
+  padding:2px 9px;border-radius:4px;
+  background:rgba(29,181,232,.14);color:var(--cyan);margin-bottom:5px;
+}
+.form-top h2{margin:0;font-size:18px;font-weight:600}
+.btn-ghost{
+  padding:6px 12px;border-radius:8px;border:1px solid var(--line);
+  background:var(--main-bg);color:var(--ink);font:inherit;font-size:12px;cursor:pointer;
+}
+.prog-meta{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-bottom:6px}
+.prog-track{height:5px;background:var(--main-bg);border-radius:99px;overflow:hidden}
+.prog-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--purple),var(--cyan));transition:width .25s}
+
+.cat-sec{margin-bottom:22px}
+.cat-hd{
+  display:flex;justify-content:space-between;align-items:center;
+  font-size:13px;font-weight:600;color:var(--cyan);
+  margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid var(--line);
+}
+.q-item{
+  background:var(--card-bg);border:1px solid var(--line);
+  border-radius:12px;padding:14px;margin-bottom:10px;
+}
+.q-item.done{border-color:rgba(29,181,232,.45)}
+.q-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}
+.q-txt{font-size:14px;color:var(--ink)}.q-idx{color:var(--purple);font-weight:700;margin-right:5px}
+.cam-btn{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:5px 10px;border-radius:7px;border:1px solid var(--line);
+  background:var(--main-bg);color:var(--ink);font-size:12px;cursor:pointer;white-space:nowrap;flex-shrink:0;
+}
+.cam-btn.has{border-color:var(--cyan);color:var(--cyan);background:rgba(29,181,232,.12)}
+
+.sc-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.sc-btn{
+  appearance:none;border:1px solid var(--line);background:var(--main-bg);
+  color:var(--mut);border-radius:8px;padding:9px 0;
+  font-size:13px;font-weight:700;cursor:pointer;transition:.12s;
+}
+.sc-btn.sel{color:#fff;border-color:transparent}
+.sc-btn.sel.lo{background:var(--bad)}
+.sc-btn.sel.md{background:var(--purple)}
+.sc-btn.sel.hi{background:var(--cyan)}
+.sc-foot{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:8px}
+
+.prev-box{margin-top:10px;position:relative;display:none}.prev-box.show{display:block}
+.prev-box img{width:100%;max-height:200px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}
+.prev-del{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.75);color:#fff;border:0;border-radius:6px;padding:4px 8px;font-size:11px;cursor:pointer}
+
+/* Floating Submit Dock */
+.dock{
+  position:fixed;left:210px;right:0;bottom:0;z-index:35;
+  background:rgba(35,38,45,.94);backdrop-filter:blur(12px);
+  border-top:1px solid var(--line);padding:12px 24px;display:none;
+}
+@media (max-width:860px){.dock{left:0;padding:10px 14px}}
+.dock.on{display:block}
+.dock-in{max-width:480px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:14px}
+.dock-info b{display:block;font-size:18px;color:var(--cyan)}
+.dock-info span{font-size:12px;color:var(--mut)}
+.dock .btn{margin:0;width:auto;padding:11px 22px}
+
+/* ========== VIEW 2: DASHBOARD ========== */
+.dash-top{
+  display:grid;grid-template-columns:1fr 270px;gap:28px;
+  padding-bottom:24px;border-bottom:1px solid var(--line);margin-bottom:24px;
+}
+@media (max-width:960px){.dash-top{grid-template-columns:1fr}}
+
+/* Stacked Bar Box per Area */
+.chart-frame{
+  border:1px solid var(--line);border-radius:8px;
+  padding:12px 12px 8px;background:rgba(35,38,45,.45);
+}
+.scroll-x{overflow-x:auto;padding-bottom:4px}
+.chart-frame svg{display:block}
+.cat-leg{
+  display:flex;flex-wrap:wrap;gap:8px 16px;
+  margin-top:10px;padding-top:8px;border-top:1px solid rgba(58,62,72,.5);
+  font-size:12px;color:var(--mut);
+}
+.cat-leg span{display:inline-flex;align-items:center;gap:6px}
+.cat-leg i{width:10px;height:10px;border-radius:2px;display:inline-block}
+
+/* Donut Ring & Legend */
+.donut-col{display:flex;flex-direction:column;justify-content:space-between}
+.donut-box{position:relative;width:190px;height:190px;margin:0 auto}
+.donut-center{
+  position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;pointer-events:none;
+}
+.donut-center b{font-size:24px;font-weight:700;color:var(--purple);line-height:1.1}
+.donut-center span{font-size:12px;color:var(--mut);margin-top:2px}
+.d-leg{margin-top:14px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+.d-leg-row{display:flex;align-items:center;justify-content:space-between}
+.d-leg-lbl{display:flex;align-items:center;gap:9px;color:var(--ink)}
+.d-leg-lbl i{width:11px;height:11px;border-radius:2px;display:inline-block}
+.d-leg-val{font-weight:600;color:var(--cyan)}
+
+/* Bottom Grid: Table + Bar Chart */
+.dash-bot{
+  display:grid;grid-template-columns:1fr 340px;gap:28px;
+}
+@media (max-width:960px){.dash-bot{grid-template-columns:1fr}}
+
+.tbl-wrap{overflow-x:auto}
+table.dtbl{width:100%;border-collapse:collapse;font-size:13px}
+table.dtbl th{
+  text-align:left;color:var(--ink);font-weight:600;
+  padding:8px 10px 14px;border-bottom:1px solid var(--line);
+}
+table.dtbl td{
+  padding:13px 10px;border-bottom:1px solid rgba(58,62,72,.45);
+  color:var(--mut);vertical-align:middle;
+}
+table.dtbl tr.row-main{cursor:pointer;transition:.12s}
+table.dtbl tr.row-main:hover{background:rgba(255,255,255,.03)}
+table.dtbl td.c-name{color:var(--ink);font-weight:500}
+table.dtbl td.c-score{color:var(--cyan);font-weight:600}
+table.dtbl tr.row-det{display:none;background:var(--card-bg)}
+table.dtbl tr.row-det.open{display:table-row}
+.det-inner{padding:14px 12px}
+.det-scores{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px}
+.det-cell{
+  background:var(--main-bg);border:1px solid var(--line);border-radius:6px;
+  padding:6px 4px;text-align:center;font-size:12px;color:var(--ink);
+}
+.det-cell.low{border-color:var(--bad);color:var(--bad)}
+.det-cell em{display:block;font-style:normal;font-size:10px;color:var(--mut)}
+.p-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-top:8px}
+.p-card{position:relative;border-radius:6px;overflow:hidden;aspect-ratio:1/1;border:1px solid var(--line);cursor:pointer}
+.p-card img{width:100%;height:100%;object-fit:cover;display:block}
+.p-card span{position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.75);color:#fff;font-size:10px;padding:2px;text-align:center}
+
+.ftabs{display:flex;align-items:center;gap:14px;font-size:13px}
+.ftabs button{
+  border:0;background:transparent;color:var(--mut);font:inherit;
+  font-weight:500;cursor:pointer;padding:2px 0;
+}
+.ftabs button.on{color:var(--cyan);font-weight:600}
+select.date-sel{
+  background:var(--card-bg);color:var(--cyan);border:1px solid var(--line);
+  border-radius:6px;padding:5px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;
+}
+
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;flex-direction:column;padding:16px;z-index:100}
+.modal.on{display:flex}
+.modal img{max-width:100%;max-height:80vh;border-radius:8px}
+.modal p{color:#fff;font-size:14px;margin-top:10px}
+.empty{text-align:center;color:var(--mut);padding:28px 0;font-size:13px}
+</style>
+</head>
+<body>
+
+<!-- LEFT SIDEBAR -->
+<aside class="sidebar">
+  <div class="sb-menu">
+    <button type="button" class="sb-item" id="n1">
+      <svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="7" width="4" height="4"/><rect x="7" y="13" width="4" height="4"/><path d="M13 13h4v4h-4z"/></svg>
+      <span>Scan QR</span>
+    </button>
+    <button type="button" class="sb-item on" id="n2">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+      <span>Dashboard</span>
+    </button>
+  </div>
+  <div class="sb-foot">
+    <div class="sb-search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+      <input type="text" id="q-search" placeholder="ค้นหาพื้นที่...">
+    </div>
+  </div>
+</aside>
+
+<!-- MAIN CONTENT -->
+<main class="main">
+
+  <!-- VIEW 1: QR SCANNER & AUDIT FORM -->
+  <div id="v-scan" class="view">
+    <div class="scan-wrap">
+      <div class="panel" id="scan-box">
+        <div class="sec-hd" style="margin-bottom:14px">
+          <h2>สแกน QR ประจำพื้นที่ 5ส</h2>
+        </div>
+        <div class="cam-box" id="cam">
+          <video id="vid" playsinline muted></video>
+          <div class="cam-ph" id="ph">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#1db5e8" stroke-width="1.6">
+              <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/>
+              <rect x="7" y="7" width="4" height="4"/><rect x="13" y="7" width="4" height="4"/>
+              <rect x="7" y="13" width="4" height="4"/><path d="M13 13h4v4h-4z"/>
+            </svg>
+            <span>แตะปุ่มด้านล่างเพื่อเปิดกล้องสแกน QR Code ประจำพื้นที่</span>
+          </div>
+          <div class="reticle"><i></i><i></i><i></i><i></i><b></b></div>
+        </div>
+        <button type="button" class="btn" id="go">เปิดกล้องสแกน QR</button>
+        <label class="btn" id="fb" for="file">ถ่ายรูปป้าย QR</label>
+        <input type="file" id="file" accept="image/*" capture="environment" hidden>
+        <div class="msg" id="msg"></div>
+      </div>
+
+      <div id="form-box" style="display:none">
+        <div class="panel" style="padding:18px">
+          <div class="form-top">
+            <div>
+              <span class="area-tag num" id="f-code"></span>
+              <h2 id="f-name"></h2>
+            </div>
+            <button type="button" class="btn-ghost" id="f-back">สแกนใหม่</button>
+          </div>
+          <div class="prog-meta">
+            <span>ความคืบหน้าการประเมิน</span>
+            <span class="num" id="p-txt">0 / 10 ข้อ</span>
+          </div>
+          <div class="prog-track"><div class="prog-fill" id="p-bar"></div></div>
+        </div>
+        <div id="q-list"></div>
+        <div class="msg" id="f-msg"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW 2: DASHBOARD -->
+  <div id="v-dash" class="view on">
+    <!-- TOP SECTION: Stacked Bar Chart by Area + Donut Chart -->
+    <div class="dash-top">
+      <div style="min-width:0">
+        <div class="sec-hd">
+          <h2>5S Audit Summary (รายพื้นที่)</h2>
+          <select class="date-sel" id="dsel"></select>
+        </div>
+        <div class="chart-frame">
+          <div class="scroll-x" id="area-chart"></div>
+          <div class="cat-leg" id="cat-leg"></div>
+        </div>
+      </div>
+
+      <div class="donut-col">
+        <div class="sec-hd" style="justify-content:flex-end">
+          <span style="font-size:12px;color:var(--mut)" id="target-lbl">เป้าหมาย 90%</span>
+        </div>
+        <div class="donut-box">
+          <svg width="190" height="190" viewBox="0 0 190 190" id="donut-svg"></svg>
+          <div class="donut-center">
+            <b class="num" id="d-avg">–</b>
+            <span>Avg Score</span>
+          </div>
+        </div>
+        <div class="d-leg">
+          <div class="d-leg-row">
+            <span class="d-leg-lbl"><i style="background:var(--purple)"></i>ผ่านเกณฑ์ (Pass)</span>
+            <span class="d-leg-val num" id="d-pass">0%</span>
+          </div>
+          <div class="d-leg-row">
+            <span class="d-leg-lbl"><i style="background:var(--blue)"></i>พอใช้ (Near Target)</span>
+            <span class="d-leg-val num" id="d-warn">0%</span>
+          </div>
+          <div class="d-leg-row">
+            <span class="d-leg-lbl"><i style="background:var(--cyan)"></i>ต้องปรับปรุง (Action)</span>
+            <span class="d-leg-val num" id="d-fail">0%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM SECTION: Area Audit Table + Multi-color Bar Chart -->
+    <div class="dash-bot">
+      <div style="min-width:0">
+        <div class="sec-hd">
+          <h2>Area Audit Results</h2>
+          <span style="font-size:12px;color:var(--mut)" id="row-cnt">0 พื้นที่</span>
+        </div>
+        <div class="tbl-wrap">
+          <table class="dtbl">
+            <thead>
+              <tr>
+                <th>พื้นที่ตรวจ (Area)</th>
+                <th>รหัส</th>
+                <th>คะแนน</th>
+                <th>รูปภาพ</th>
+                <th>สถานะ</th>
+              </tr>
+            </thead>
+            <tbody id="tbl-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div style="min-width:0">
+        <div class="sec-hd">
+          <div class="ftabs" id="ftabs">
+            <button type="button" data-f="all" class="on">All</button>
+            <button type="button" data-f="ok">Passed</button>
+            <button type="button" data-f="no">Failed</button>
+          </div>
+        </div>
+        <div id="bar-chart"></div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<!-- Floating Submit Dock -->
+<div class="dock" id="dock">
+  <div class="dock-in">
+    <div class="dock-info">
+      <b class="num"><span id="f-tot">0</span> / 100 คะแนน</b>
+      <span id="f-cnt">ประเมินแล้ว 0 จาก 10 ข้อ</span>
+    </div>
+    <button type="button" class="btn" id="f-sub">บันทึกผลตรวจ</button>
+  </div>
+</div>
+
+<!-- Lightbox ดูรูปขยาย -->
+<div class="modal" id="modal" onclick="this.classList.remove('on')">
+  <img id="m-img" src="">
+  <p id="m-cap"></p>
+</div>
+
+<script>
+var $=function(i){return document.getElementById(i)};
+var AREAS=[],DASH=null,FILTER="all",QUERY="";
+var stream=null,raf=0,scanning=false;
+var canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{willReadFrequently:true});
+var det=("BarcodeDetector" in window)?new BarcodeDetector({formats:["qr_code"]}):null;
+var CATS=["สะสาง","สะดวก","สะอาด","สุขลักษณะ","สร้างนิสัย"];
+var CAT_COLS=["#9d7ff7","#0b84f3","#1db5e8","#6366f1","#14b8a6"];
+var KEYS=["1.1","1.2","2.1","2.2","3.1","3.2","4.1","4.2","5.1","5.2"];
+
+var ITEMS=[
+  {cat:0,k:"1.1",t:"แยกของที่จำเป็นและไม่จำเป็นออกจากกันอย่างชัดเจน"},
+  {cat:0,k:"1.2",t:"ไม่มีสิ่งของชำรุด หมดอายุ หรือไม่ใช้งานตกค้างในพื้นที่"},
+  {cat:1,k:"2.1",t:"จัดวางสิ่งของเป็นระเบียบ มีป้ายชื่อ/ป้ายบ่งชี้ชัดเจน"},
+  {cat:1,k:"2.2",t:"ตีเส้นแบ่งเขตพื้นที่จัดเก็บ ทางเดิน และจุดวางอุปกรณ์ถูกต้อง"},
+  {cat:2,k:"3.1",t:"พื้น ผนัง เครื่องจักร และอุปกรณ์สะอาด ปราศจากฝุ่น/คราบสกปรก"},
+  {cat:2,k:"3.2",t:"อุปกรณ์ทำความสะอาดจัดเก็บเป็นระเบียบ พร้อมใช้งาน"},
+  {cat:3,k:"4.1",t:"รักษามาตรฐาน 3ส แรกอย่างต่อเนื่อง สภาพแวดล้อมปลอดภัย"},
+  {cat:3,k:"4.2",t:"แสงสว่าง การระบายอากาศ และสุขอนามัยในพื้นที่เหมาะสม"},
+  {cat:4,k:"5.1",t:"พนักงานปฏิบัติตามกฎระเบียบและมาตรฐาน 5ส อย่างเคร่งครัด"},
+  {cat:4,k:"5.2",t:"มีการตรวจติดตามและปรับปรุงแก้ไขข้อบกพร่องอย่างสม่ำเสมอ"}
+];
+
+var CUR_AREA=null,SCORES={},PHOTOS={};
+
+/* ---------- Navigation ---------- */
+function tab(n){
+  $("v-scan").className="view"+(n==1?" on":"");
+  $("v-dash").className="view"+(n==2?" on":"");
+  $("n1").className="sb-item"+(n==1?" on":"");
+  $("n2").className="sb-item"+(n==2?" on":"");
+  if(n==1){
+    if($("form-box").style.display==="block")$("dock").classList.add("on");
+  }else{
+    stop();
+    $("dock").classList.remove("on");
+    if(!DASH)loadDash();else render();
+  }
+}
+$("n1").onclick=function(){tab(1)};
+$("n2").onclick=function(){tab(2)};
+
+tab(1);
+
+/* ---------- Load Master Areas ---------- */
+function msg(t,bad){$("msg").textContent=t||"";$("msg").className="msg"+(bad?" bad":"")}
+google.script.run.withSuccessHandler(function(l){AREAS=l}).withFailureHandler(function(e){msg("โหลดรายชื่อพื้นที่ไม่ได้: "+e.message,true)}).getAreas();
+
+function findArea(t){
+  var m=String(t).match(/area\s*0*(\d{1,2})/i);if(!m)return null;
+  var c="Area "+("0"+m[1]).slice(-2);
+  for(var i=0;i<AREAS.length;i++)if(AREAS[i][0]===c)return AREAS[i];return null;
+}
+
+/* ---------- Audit Form (0-10 Scale) ---------- */
+function openForm(area){
+  stop();msg("");
+  CUR_AREA=area;SCORES={};PHOTOS={};
+  $("f-code").textContent=area[0];
+  $("f-name").textContent=area[1];
+  $("f-msg").textContent="";
+  $("f-sub").className="btn";$("f-sub").textContent="บันทึกผลตรวจ";
+
+  var html="";
+  CATS.forEach(function(cname,ci){
+    html+='<div class="cat-sec"><div class="cat-hd"><span>หมวดที่ '+(ci+1)+' · '+cname+'</span><span>เต็ม 20 คะแนน</span></div>';
+    ITEMS.filter(function(it){return it.cat===ci}).forEach(function(it){
+      var btns="";
+      for(var v=0;v<=10;v++){
+        btns+='<button type="button" class="sc-btn" data-v="'+v+'" onclick="setScore(\''+it.k+'\','+v+',this)">'+v+'</button>';
+      }
+      html+='<div class="q-item" id="qi-'+it.k+'">'+
+        '<div class="q-top">'+
+          '<div class="q-txt"><span class="q-idx num">'+it.k+'</span>'+it.t+'</div>'+
+          '<label class="cam-btn" id="cb-'+it.k+'">📷 ถ่ายรูป'+
+            '<input type="file" accept="image/*" capture="environment" hidden onchange="pickPhoto(\''+it.k+'\',this)">'+
+          '</label>'+
+        '</div>'+
+        '<div class="sc-grid">'+btns+'</div>'+
+        '<div class="sc-foot">'+
+          '<span>0 = ปรับปรุง · 10 = ดีเยี่ยม</span>'+
+          '<span id="st-'+it.k+'">ยังไม่ได้ให้คะแนน</span>'+
+        '</div>'+
+        '<div class="prev-box" id="pv-'+it.k+'">'+
+          '<img id="im-'+it.k+'" src="">'+
+          '<button type="button" class="prev-del" onclick="delPhoto(\''+it.k+'\')">ลบรูป</button>'+
+        '</div>'+
+      '</div>';
+    });
+    html+='</div>';
+  });
+  $("q-list").innerHTML=html;
+  updateSummary();
+
+  $("scan-box").style.display="none";
+  $("form-box").style.display="block";
+  $("dock").classList.add("on");
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+$("f-back").onclick=function(){
+  $("form-box").style.display="none";
+  $("dock").classList.remove("on");
+  $("scan-box").style.display="block";
+};
+
+function setScore(k,val,el){
+  SCORES[k]=val;
+  var grp=el.parentNode.querySelectorAll(".sc-btn");
+  grp.forEach(function(b){b.classList.remove("sel","lo","md","hi")});
+  var tier=val<=4?"lo":(val<=7?"md":"hi");
+  el.classList.add("sel",tier);
+  $("qi-"+k).classList.add("done");
+  $("st-"+k).textContent=val+" / 10 คะแนน";
+  $("st-"+k).style.color=val<=4?"var(--bad)":(val<=7?"var(--purple)":"var(--cyan)");
+  updateSummary();
+}
+
+function updateSummary(){
+  var cnt=Object.keys(SCORES).length;
+  var tot=Object.values(SCORES).reduce(function(a,b){return a+b},0);
+  $("f-tot").textContent=tot;
+  $("f-cnt").textContent="ประเมินแล้ว "+cnt+" จาก 10 ข้อ";
+  $("p-txt").textContent=cnt+" / 10 ข้อ";
+  $("p-bar").style.width=(cnt*10)+"%";
+}
+
+function pickPhoto(k,inp){
+  var f=inp.files&&inp.files[0];
+  if(!f)return;
+  var url=URL.createObjectURL(f),img=new Image();
+  img.onload=function(){
+    var max=1024,w=img.naturalWidth,h=img.naturalHeight;
+    var r=Math.min(1,max/Math.max(w,h));
+    var c=document.createElement("canvas");
+    c.width=Math.round(w*r);c.height=Math.round(h*r);
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    var b64=c.toDataURL("image/jpeg",0.78);
+    PHOTOS[k]=b64;
+    $("im-"+k).src=b64;
+    $("pv-"+k).classList.add("show");
+    $("cb-"+k).classList.add("has");
+    $("cb-"+k).firstChild.textContent="✓ แนบรูปแล้ว";
+    URL.revokeObjectURL(url);
+  };
+  img.src=url;
+  inp.value="";
+}
+
+function delPhoto(k){
+  delete PHOTOS[k];
+  $("im-"+k).src="";
+  $("pv-"+k).classList.remove("show");
+  $("cb-"+k).classList.remove("has");
+  $("cb-"+k).firstChild.textContent="📷 ถ่ายรูป";
+}
+
+$("f-sub").onclick=function(){
+  if(Object.keys(SCORES).length<10){
+    $("f-msg").textContent="กรุณาให้คะแนนให้ครบทั้ง 10 ข้อก่อนบันทึก";
+    $("f-msg").className="msg bad";
+    $("f-msg").scrollIntoView({behavior:"smooth",block:"center"});
+    return;
+  }
+  $("f-msg").textContent="กำลังบันทึกข้อมูลและอัปโหลดรูปภาพ…";
+  $("f-msg").className="msg";
+  $("f-sub").className="btn off";
+  $("f-sub").textContent="กำลังบันทึก…";
+
+  var payload={
+    code:CUR_AREA[0],
+    name:CUR_AREA[1],
+    scores:KEYS.map(function(k){return SCORES[k]}),
+    photos:PHOTOS
+  };
+
+  google.script.run.withSuccessHandler(function(res){
+    alert("บันทึกผลการตรวจ "+CUR_AREA[0]+" เรียบร้อยแล้ว (รวม "+res.total+" คะแนน)");
+    DASH=null;
+    $("form-box").style.display="none";
+    $("dock").classList.remove("on");
+    $("scan-box").style.display="block";
+    tab(2);
+  }).withFailureHandler(function(e){
+    $("f-sub").className="btn";
+    $("f-sub").textContent="บันทึกผลตรวจ";
+    $("f-msg").textContent="บันทึกไม่สำเร็จ: "+e.message;
+    $("f-msg").className="msg bad";
+  }).submitAudit(payload);
+};
+
+/* ---------- QR Scanner ---------- */
+function accept(t){
+  var a=findArea(String(t||"").trim());
+  if(!a){msg("ไม่พบรหัสพื้นที่ 5ส ใน QR Code นี้",true);return false}
+  if(navigator.vibrate)navigator.vibrate(70);
+  openForm(a);
+  return true;
+}
+function tick(){
+  if(!scanning)return;var v=$("vid");
+  if(v.readyState>=2&&v.videoWidth){
+    if(det){det.detect(v).then(function(r){if(r.length&&accept(r[0].rawValue))return;raf=requestAnimationFrame(tick)}).catch(function(){raf=requestAnimationFrame(tick)});return}
+    var s=Math.min(1,640/v.videoWidth);canvas.width=v.videoWidth*s;canvas.height=v.videoHeight*s;
+    ctx.drawImage(v,0,0,canvas.width,canvas.height);
+    var d=ctx.getImageData(0,0,canvas.width,canvas.height),c=window.jsQR&&jsQR(d.data,d.width,d.height,{inversionAttempts:"dontInvert"});
+    if(c&&c.data&&accept(c.data))return;
+  }
+  raf=requestAnimationFrame(tick);
+}
+function start(){
+  msg("");
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){noLive();return}
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false}).then(function(s){
+    stream=s;$("vid").srcObject=s;$("vid").play();$("cam").classList.add("live");
+    $("go").textContent="ปิดกล้อง";scanning=true;msg("วาง QR Code ให้อยู่ในกรอบ");tick();
+  }).catch(noLive);
+}
+function noLive(){photoMode();msg("",false)}
+function stop(){
+  scanning=false;cancelAnimationFrame(raf);
+  if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
+  $("cam").classList.remove("live");$("go").textContent="เปิดกล้องสแกน QR";
+}
+$("go").onclick=function(){scanning?stop():start()};
+
+function decodeCanvas(img,w,h,size){
+  var k=Math.min(1,size/Math.max(w,h));canvas.width=Math.round(w*k);canvas.height=Math.round(h*k);
+  ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  var d=ctx.getImageData(0,0,canvas.width,canvas.height);
+  var c=window.jsQR&&jsQR(d.data,d.width,d.height,{inversionAttempts:"attemptBoth"});
+  return c&&c.data?c.data:null;
+}
+function readPhoto(f){
+  msg("กำลังอ่าน QR Code…");
+  var done=function(t){if(t)accept(t);else msg("อ่าน QR ไม่สำเร็จ กรุณาถ่ายให้ใกล้และชัดเจนขึ้น",true)};
+  var url=URL.createObjectURL(f),img=new Image();
+  img.onload=function(){
+    var run=function(){
+      var t=null,sizes=[1600,1000,640,400];
+      for(var i=0;i<sizes.length&&!t;i++)t=decodeCanvas(img,img.naturalWidth,img.naturalHeight,sizes[i]);
+      done(t);
+    };
+    if(det){det.detect(img).then(function(r){if(r.length)done(r[0].rawValue);else run()}).catch(run)}else run();
+  };
+  img.onerror=function(){msg("ไม่สามารถเปิดไฟล์รูปภาพได้",true)};
+  img.src=url;
+}
+$("file").onchange=function(e){var f=e.target.files[0];if(f)readPhoto(f);e.target.value=""};
+
+var PHOTO=false;
+function canLive(){
+  try{var pp=document.permissionsPolicy||document.featurePolicy;if(pp&&pp.allowsFeature&&!pp.allowsFeature("camera"))return false}catch(e){}
+  return !!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+}
+function photoMode(){
+  PHOTO=true;$("go").style.display="none";
+  var fb=$("fb");fb.style.display="flex";fb.className="btn";fb.textContent="ถ่ายรูปป้าย QR เพื่อเริ่มตรวจ";
+  $("ph").lastChild.textContent="แตะปุ่มด้านล่างเพื่อเปิดกล้องถ่ายรูปป้าย QR ประจำพื้นที่";
+}
+if(!canLive())photoMode();
+
+/* ========== DASHBOARD ========== */
+function showImg(url,cap,e){
+  if(e)e.stopPropagation();
+  $("m-img").src=url;
+  $("m-cap").textContent=cap;
+  $("modal").classList.add("on");
+}
+
+function loadDash(){
+  $("tbl-body").innerHTML='<tr><td colspan="5" class="empty">กำลังโหลดข้อมูล...</td></tr>';
+  google.script.run.withSuccessHandler(function(d){
+    DASH=d;var ds=[];d.rows.forEach(function(r){if(ds.indexOf(r.d)<0)ds.push(r.d)});ds.sort();
+    DASH.dates=ds;var s=$("dsel");s.innerHTML="";
+    ds.slice().reverse().forEach(function(x){var o=document.createElement("option");o.value=x;o.textContent=fmt(x);s.appendChild(o)});
+    render();
+  }).withFailureHandler(function(e){
+    $("tbl-body").innerHTML='<tr><td colspan="5" class="empty">โหลดข้อมูลไม่ได้: '+e.message+'</td></tr>';
+  }).getDashboard();
+}
+
+function fmt(d){var p=d.split("-");return p[2]+"/"+p[1]+"/"+p[0]}
+function pc(x){return Math.round(x*100)+"%"}
+function avg(a){return a.length?a.reduce(function(x,y){return x+y},0)/a.length:0}
+$("dsel").onchange=render;
+
+$("q-search").oninput=function(){
+  QUERY=this.value.trim().toLowerCase();
+  if(DASH)render();
+};
+
+$("ftabs").onclick=function(e){
+  if(e.target.tagName!=="BUTTON")return;
+  FILTER=e.target.dataset.f;
+  $("ftabs").querySelectorAll("button").forEach(function(b){b.classList.remove("on")});
+  e.target.classList.add("on");
+  if(DASH)render();
+};
+
+function render(){
+  if(!DASH||!DASH.dates.length){
+    $("area-chart").innerHTML='<div class="empty">ยังไม่มีข้อมูลการตรวจในระบบ</div>';
+    $("tbl-body").innerHTML='<tr><td colspan="5" class="empty">ยังไม่มีข้อมูลการตรวจในระบบ</td></tr>';
+    return;
+  }
+  var t=DASH.target,day=$("dsel").value||DASH.dates[DASH.dates.length-1];
+  $("target-lbl").textContent="Target "+pc(t);
+
+  var rsAll=DASH.rows.filter(function(r){return r.d===day});
+  var rs=rsAll.filter(function(r){
+    if(FILTER==="ok"&&!r.ok)return false;
+    if(FILTER==="no"&&r.ok)return false;
+    if(QUERY&&(r.code.toLowerCase().indexOf(QUERY)<0&&r.name.toLowerCase().indexOf(QUERY)<0))return false;
+    return true;
+  });
+
+  // 1. Donut Chart & Breakdown
+  var avgPct=avg(rsAll.map(function(r){return r.pct}));
+  $("d-avg").textContent=pc(avgPct);
+  var nTot=rsAll.length||1;
+  var nPass=rsAll.filter(function(r){return r.pct>=t}).length;
+  var nWarn=rsAll.filter(function(r){return r.pct<t&&r.pct>=t-0.15}).length;
+  var nFail=rsAll.length-nPass-nWarn;
+  $("d-pass").textContent=Math.round(nPass/nTot*100)+"%";
+  $("d-warn").textContent=Math.round(nWarn/nTot*100)+"%";
+  $("d-fail").textContent=Math.round(nFail/nTot*100)+"%";
+  drawDonut([nPass,nWarn,nFail]);
+
+  // 2. Stacked Bar Chart แบ่งตาม Area เหมือนเดิม
+  var sortedByCode=rsAll.slice().sort(function(a,b){return a.code<b.code?-1:1});
+  drawStackedArea(sortedByCode);
+
+  // 3. Table Rows
+  $("row-cnt").textContent=rs.length+" รายการ";
+  var sorted=rs.slice().sort(function(a,b){return a.code<b.code?-1:1});
+  var html="";
+  sorted.forEach(function(r,idx){
+    var pCount=r.photos?Object.keys(r.photos).length:0;
+    var detHtml='<div class="det-scores">';
+    r.s.forEach(function(v,i){
+      var hasP=r.photos&&r.photos[KEYS[i]];
+      detHtml+='<div class="det-cell'+(v<7?' low':'')+'"><em>'+KEYS[i]+(hasP?' 📷':'')+'</em><b class="num">'+v+'</b></div>';
+    });
+    detHtml+='</div>';
+
+    if(pCount>0){
+      detHtml+='<div class="p-grid">';
+      KEYS.forEach(function(k){
+        if(r.photos[k]){
+          var cap=r.code+' · ข้อ '+k;
+          detHtml+='<div class="p-card" onclick="showImg(\''+r.photos[k]+'\',\''+cap+'\',event)">'+
+            '<img src="'+r.photos[k]+'" loading="lazy"><span>ข้อ '+k+'</span></div>';
+        }
+      });
+      detHtml+='</div>';
+    }
+
+    html+='<tr class="row-main" onclick="toggleRow('+idx+')">'+
+      '<td class="c-name">'+r.name+'</td>'+
+      '<td class="num">'+r.code+'</td>'+
+      '<td class="c-score num">'+r.total+' ('+pc(r.pct)+')</td>'+
+      '<td>'+(pCount>0?'📷 '+pCount+' รูป':'–')+'</td>'+
+      '<td style="color:'+(r.ok?'var(--cyan)':'var(--purple)')+';font-weight:600">'+(r.ok?'Pass':'Action')+'</td>'+
+    '</tr>'+
+    '<tr class="row-det" id="rdet-'+idx+'">'+
+      '<td colspan="5"><div class="det-inner">'+detHtml+'</div></td>'+
+    '</tr>';
+  });
+  $("tbl-body").innerHTML=html||'<tr><td colspan="5" class="empty">ไม่พบข้อมูลที่ตรงตามเงื่อนไข</td></tr>';
+
+  // 4. Multi-Color Bar Chart (Bottom Right)
+  drawBarChart(sorted);
+}
+
+function toggleRow(idx){
+  var el=$("rdet-"+idx);
+  if(el)el.classList.toggle("open");
+}
+
+/* ---------- Stacked Bar Chart แบ่งตาม Area ---------- */
+function drawStackedArea(rs){
+  var box=$("area-chart");
+  if(!rs.length){
+    box.innerHTML='<div class="empty">ไม่มีข้อมูลพื้นที่ในวันที่เลือก</div>';
+    $("cat-leg").innerHTML="";
+    return;
+  }
+  var n=rs.length,L=34,maxVal=110;
+  var pitch=Math.max(36,Math.min(54,Math.floor((box.clientWidth||640-L)/n)));
+  var bw=Math.min(32,Math.round(pitch*.64));
+  var W=Math.max(box.clientWidth||640,L+n*pitch+12);
+  var top=24,ph=195,labH=108,H=top+ph+labH+20;
+  var y=function(v){return top+ph-(v/maxVal)*ph};
+
+  var svg='<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'">';
+  for(var g=0;g<=100;g+=25){
+    var yy=y(g);
+    svg+='<line x1="'+L+'" x2="'+W+'" y1="'+yy+'" y2="'+yy+'" stroke="#3a3e48" stroke-width="1"/>'+
+      '<text x="'+(L-6)+'" y="'+(yy+3)+'" text-anchor="end" fill="#8e95a2" font-size="9">'+g+'</text>';
+  }
+
+  rs.forEach(function(r,i){
+    var cx=L+i*pitch+pitch/2;
+    var acc=0;
+    r.cat.forEach(function(v,k){
+      if(v<=0)return;
+      var y1=y(acc+v),h=y(acc)-y1;
+      svg+='<rect x="'+(cx-bw/2)+'" y="'+y1+'" width="'+bw+'" height="'+Math.max(0,h)+'" rx="2" fill="'+CAT_COLS[k]+'"/>';
+      if(h>12)svg+='<text x="'+cx+'" y="'+(y1+h/2+3.5)+'" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="700">'+v+'</text>';
+      acc+=v;
+    });
+
+    // เปอร์เซ็นต์รวมด้านบนแท่ง
+    svg+='<text x="'+cx+'" y="'+(y(acc)-6)+'" text-anchor="middle" fill="#1db5e8" font-size="10" font-weight="700">'+Math.round(r.pct*100)+'%</text>';
+
+    // ชื่อพื้นที่แนวตั้ง + รหัส Area ด้านล่าง
+    var shortName=r.name.length>16?r.name.slice(0,15)+'…':r.name;
+    svg+='<text transform="translate('+(cx+3)+','+(top+ph+8)+') rotate(-90)" text-anchor="end" fill="#cbd5e1" font-size="9.5">'+shortName+'</text>';
+    svg+='<text x="'+cx+'" y="'+(H-6)+'" text-anchor="middle" fill="#8e95a2" font-size="9" font-weight="600">'+r.code.replace("Area ","A")+'</text>';
+  });
+
+  svg+='</svg>';
+  box.innerHTML=svg;
+
+  $("cat-leg").innerHTML=CATS.map(function(c,k){
+    return '<span><i style="background:'+CAT_COLS[k]+'"></i>'+(k+1)+'. '+c+'</span>';
+  }).join("");
+}
+
+/* ---------- SVG Chart 2: Donut Ring ---------- */
+function drawDonut(vals){
+  var tot=vals.reduce(function(a,b){return a+b},0);
+  var cx=95,cy=95,r=72,sw=22,C=2*Math.PI*r;
+  var cols=["#9d7ff7","#0b84f3","#1db5e8"];
+  var svg='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="#3a3e48" stroke-width="'+sw+'"/>';
+  if(tot>0){
+    var off=0;
+    vals.forEach(function(v,i){
+      if(!v)return;
+      var len=(v/tot)*C;
+      svg+='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+cols[i]+'" stroke-width="'+sw+'" '+
+        'stroke-dasharray="'+len+' '+(C-len)+'" stroke-dashoffset="'+(-off)+'" transform="rotate(-90 '+cx+' '+cy+')"/>';
+      off+=len;
+    });
+  }
+  $("donut-svg").innerHTML=svg;
+}
+
+/* ---------- SVG Chart 3: Multi-color Bar Chart ---------- */
+function drawBarChart(rs){
+  var list=rs.slice(0,8);
+  var W=340,H=210,L=32,B=24,T=12;
+  var cols=["#1db5e8","#0b84f3","#9d7ff7"];
+  var svg='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block">';
+
+  [0,25,50,75,100].forEach(function(g){
+    var yy=T+(1-g/100)*(H-T-B);
+    svg+='<text x="'+(L-6)+'" y="'+(yy+3)+'" text-anchor="end" fill="#8e95a2" font-size="9">'+g+'</text>';
+  });
+
+  if(list.length){
+    var slot=(W-L)/list.length;
+    var bw=Math.min(26,slot*0.62);
+    list.forEach(function(r,i){
+      var bh=(r.total/100)*(H-T-B);
+      var bx=L+i*slot+(slot-bw)/2;
+      var by=H-B-bh;
+      var c=cols[i%3];
+      svg+='<rect x="'+bx+'" y="'+by+'" width="'+bw+'" height="'+bh+'" rx="2" fill="'+c+'"/>'+
+        '<text x="'+(bx+bw/2)+'" y="'+(H-8)+'" text-anchor="middle" fill="#8e95a2" font-size="9">'+r.code.replace("Area ","A")+'</text>';
+    });
+  }
+  svg+='</svg>';
+  $("bar-chart").innerHTML=svg;
+}
+
+var rz=0;
+window.addEventListener("resize",function(){
+  clearTimeout(rz);
+  rz=setTimeout(function(){if(DASH&&$("v-dash").className.indexOf("on")>-1)render()},150);
+});
+</script>
+</body>
+</html>
