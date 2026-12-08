@@ -648,7 +648,7 @@ function updateSummary(){
   var cnt=Object.keys(SCORES).length;
   var tot=Object.values(SCORES).reduce(function(a,b){return a+b},0);
   $("f-tot").textContent=tot;
-  $("f-cnt").textContent="ประเมินแล้ว "+cnt+" จาก 10 ข้อ";
+  $("f-cnt").textContent="ประเมินแล้ว "+cnt+" จาก 10 ข้อ · แนบรูป "+countPhotos(PHOTOS)+" รูป";
   $("p-txt").textContent=cnt+" / 10 ข้อ";
   $("p-bar").style.width=(cnt*10)+"%";
 }
@@ -686,6 +686,7 @@ function renderThumbs(k){
   box.classList.toggle("show",list.length>0);
   cb.classList.toggle("has",list.length>0);
   cb.firstChild.textContent=list.length?("✓ "+list.length+" รูป · เพิ่ม"):"📷 ถ่ายรูป";
+  updateSummary();
 }
 
 function delPhoto(k,i){
@@ -702,11 +703,12 @@ $("f-sub").onclick=function(){
     $("f-msg").scrollIntoView({behavior:"smooth",block:"center"});
     return;
   }
-  $("f-msg").textContent="กำลังบันทึกข้อมูลและอัปโหลดรูปภาพ…";
+  $("f-msg").textContent="กำลังบันทึกข้อมูลและอัปโหลดรูปภาพ ("+countPhotos(PHOTOS)+" รูป)…";
   $("f-msg").className="msg";
   $("f-sub").className="btn off";
   $("f-sub").textContent="กำลังบันทึก…";
 
+  var NSENT=countPhotos(PHOTOS);
   var payload={
     code:CUR_AREA[0],
     name:CUR_AREA[1],
@@ -715,7 +717,7 @@ $("f-sub").onclick=function(){
   };
 
   google.script.run.withSuccessHandler(function(res){
-    alert("บันทึกผลการตรวจ "+CUR_AREA[0]+" เรียบร้อยแล้ว (รวม "+res.total+" คะแนน)"+(res.sheet?"\nบันทึกที่ "+res.sheet+" แถวที่ "+res.row:"")+(res.photoError?"\n\nแต่บันทึกรูปไม่สำเร็จ: "+res.photoError:""));
+    alert("บันทึกผลการตรวจ "+CUR_AREA[0]+" เรียบร้อยแล้ว (รวม "+res.total+" คะแนน)"+(res.sheet?"\nบันทึกที่ "+res.sheet+" แถวที่ "+res.row:"")+"\nรูปภาพ: ส่ง "+NSENT+" · เซิร์ฟเวอร์ได้รับ "+(res.photosReceived===undefined?"?":res.photosReceived)+" · บันทึกสำเร็จ "+(res.photos===undefined?"?":res.photos)+(res.photoError?"\n\nข้อผิดพลาดรูป: "+res.photoError:""));
     DASH=null;
     $("form-box").style.display="none";
     $("dock").classList.remove("on");
