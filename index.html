@@ -663,12 +663,12 @@ function pickPhoto(k,inp){
   if(list.length>=MAXP){alert("แนบรูปได้สูงสุด "+MAXP+" รูปต่อหัวข้อ");inp.value="";return}
   var url=URL.createObjectURL(f),img=new Image();
   img.onload=function(){
-    var max=800,w=img.naturalWidth,h=img.naturalHeight;
+    var max=640,w=img.naturalWidth,h=img.naturalHeight;
     var r=Math.min(1,max/Math.max(w,h));
     var c=document.createElement("canvas");
     c.width=Math.round(w*r);c.height=Math.round(h*r);
     c.getContext("2d").drawImage(img,0,0,c.width,c.height);
-    list.push(c.toDataURL("image/jpeg",0.68));
+    list.push(c.toDataURL("image/jpeg",0.62));
     URL.revokeObjectURL(url);
     renderThumbs(k);
   };
@@ -823,8 +823,8 @@ function openGal(g,i,e){
   var list=GALS[g];if(!list||!list.length)return;
   GCUR={g:g,i:(i+list.length)%list.length};
   var p=list[GCUR.i];
-  if(!DATA[p.id]){GCUR={g:null,i:0};return}
-  $("m-img").dataset.t=0;$("m-img").src=DATA[p.id];$("m-cap").textContent=p.cap;
+  var srcUrl=DATA[p.id]||("https://lh3.googleusercontent.com/d/"+p.id+"=w1200");
+  $("m-img").dataset.t=0;$("m-img").src=srcUrl;$("m-cap").textContent=p.cap;
   var many=list.length>1;$("m-prev").style.display=$("m-next").style.display=many?"block":"none";
   $("modal").classList.add("on");
 }
@@ -940,7 +940,7 @@ function render(){
             '<div class="p-hd"><span class="k num">'+it.k+'</span><span class="tt">'+it.t+'</span><span class="sc num">'+r.s[ki]+'/10 คะแนน</span></div>'+
             '<div class="p-grid">';
           ps.forEach(function(id,n){
-            detHtml+='<div class="p-card" onclick="openGal(\''+gk+'\','+n+',event)"><img data-id="'+id+'" alt="ข้อ '+it.k+'"><span>ข้อ '+it.k+' (รูป '+(n+1)+')</span></div>';
+            detHtml+='<div class="p-card" onclick="openGal(\''+gk+'\','+n+',event)"><img data-id="'+id+'" src="https://lh3.googleusercontent.com/d/'+id+'=w400" onerror="imgErr(this)" alt="ข้อ '+it.k+'"><span>ข้อ '+it.k+' (รูป '+(n+1)+')</span></div>';
           });
           detHtml+='</div></div>';
         });
