@@ -332,6 +332,12 @@ table.dtbl tr.row-det.open{display:table-row}
 .p-card{position:relative;border-radius:6px;overflow:hidden;aspect-ratio:1/1;border:1px solid var(--line);cursor:pointer}
 .p-card img{width:100%;height:100%;object-fit:cover;display:block}
 .p-card span{position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.75);color:#fff;font-size:10px;padding:2px;text-align:center}
+.p-topic{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
+.p-hd{display:flex;align-items:baseline;gap:8px;font-size:13px;line-height:1.4}
+.p-hd .k{color:var(--purple);font-weight:700}.p-hd .tt{color:var(--ink);flex:1;min-width:0}.p-hd .sc{font-weight:700;color:var(--cyan);white-space:nowrap}
+.p-topic .p-grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
+.m-nav{position:absolute;top:50%;left:10px;transform:translateY(-50%);width:44px;height:64px;border:0;border-radius:12px;background:rgba(255,255,255,.14);color:#fff;font-size:34px;cursor:pointer;display:none;z-index:2}
+.m-nav.r{left:auto;right:10px}
 
 .ftabs{display:flex;align-items:center;gap:14px;font-size:13px}
 .ftabs button{
@@ -516,7 +522,9 @@ select.date-sel{
 
 <!-- Lightbox ดูรูปขยาย -->
 <div class="modal" id="modal" onclick="this.classList.remove('on')">
-  <img id="m-img" src="">
+  <button type="button" class="m-nav" id="m-prev" onclick="galStep(-1,event)" aria-label="ก่อนหน้า">‹</button>
+  <img id="m-img" src="" onerror="imgErr(this)" onclick="event.stopPropagation()">
+  <button type="button" class="m-nav r" id="m-next" onclick="galStep(1,event)" aria-label="ถัดไป">›</button>
   <p id="m-cap"></p>
 </div>
 
@@ -792,12 +800,40 @@ function photoMode(){
 if(!canLive())photoMode();
 
 /* ========== DASHBOARD ========== */
+var GALS={},GCUR={g:null,i:0};
+function imgErr(el){
+  var m=String(el.src).match(/[?&]id=([^&]+)/)||String(el.src).match(/\/d\/([^=\/]+)/);
+  var t=+el.dataset.t||0;
+  if(m&&t<2){
+    el.dataset.t=t+1;
+    el.src=t===0?"https://lh3.googleusercontent.com/d/"+m[1]+"=w1000":"https://drive.google.com/uc?export=view&id="+m[1];
+  }else{el.onerror=null;el.alt="แสดงรูปไม่ได้";el.style.opacity=.25}
+}
 function showImg(url,cap,e){
   if(e)e.stopPropagation();
-  $("m-img").src=url;
-  $("m-cap").textContent=cap;
+  GCUR={g:null,i:0};
+  $("m-img").dataset.t=0;$("m-img").src=url;$("m-cap").textContent=cap;
+  $("m-prev").style.display=$("m-next").style.display="none";
   $("modal").classList.add("on");
 }
+function openGal(g,i,e){
+  if(e)e.stopPropagation();
+  var list=GALS[g];if(!list||!list.length)return;
+  GCUR={g:g,i:(i+list.length)%list.length};
+  var p=list[GCUR.i];
+  $("m-img").dataset.t=0;$("m-img").src=p.u;$("m-cap").textContent=p.cap;
+  var many=list.length>1;$("m-prev").style.display=$("m-next").style.display=many?"block":"none";
+  $("modal").classList.add("on");
+}
+function galStep(d,e){if(e)e.stopPropagation();if(GCUR.g)openGal(GCUR.g,GCUR.i+d)}
+document.addEventListener("keydown",function(e){
+  if(!$("modal").classList.contains("on"))return;
+  if(e.key==="Escape")$("modal").classList.remove("on");
+  if(e.key==="ArrowLeft")galStep(-1);if(e.key==="ArrowRight")galStep(1);
+});
+var tx=0;
+$("modal").addEventListener("touchstart",function(e){tx=e.changedTouches[0].clientX},{passive:true});
+$("modal").addEventListener("touchend",function(e){var d=e.changedTouches[0].clientX-tx;if(Math.abs(d)>50)galStep(d<0?1:-1)},{passive:true});
 
 function loadDash(){
   $("tbl-body").innerHTML='<tr><td colspan="5" class="empty">กำลังโหลดข้อมูล...</td></tr>';
@@ -881,15 +917,16 @@ function render(){
     detHtml+='</div>';
 
     if(pCount>0){
-      detHtml+='<div class="p-grid">';
-      KEYS.forEach(function(k){
-        plist(r.photos[k]).forEach(function(u,n){
-          var cap=r.code+' · ข้อ '+k+' (รูปที่ '+(n+1)+')';
-          detHtml+='<div class="p-card" onclick="showImg(\''+u+'\',\''+cap+'\',event)">'+
-            '<img src="'+u+'" loading="lazy"><span>ข้อ '+k+(n?' · '+(n+1):'')+'</span></div>';
+      KEYS.forEach(function(k,ki){
+        var ps=plist(r.photos[k]);if(!ps.length)return;
+        var it=ITEMS[ki],gk=idx+"|"+k;
+        GALS[gk]=ps.map(function(u,n){return{u:u,cap:r.code+" · ข้อ "+k+" "+it.t+" ("+(n+1)+"/"+ps.length+")"}});
+        detHtml+='<div class="p-topic"><div class="p-hd"><span class="k num">'+k+'</span><span class="tt">'+it.t+'</span><span class="sc num">'+r.s[ki]+'/10</span></div><div class="p-grid">';
+        ps.forEach(function(u,n){
+          detHtml+='<div class="p-card" onclick="openGal(\''+gk+'\','+n+',event)"><img src="'+u+'" loading="lazy" onerror="imgErr(this)"><span>รูปที่ '+(n+1)+'</span></div>';
         });
+        detHtml+='</div></div>';
       });
-      detHtml+='</div>';
     }
 
     html+='<tr class="row-main" onclick="toggleRow('+idx+')">'+
