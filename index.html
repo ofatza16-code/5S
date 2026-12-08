@@ -11,7 +11,7 @@
    วาง URL ของ Web app (ลงท้าย /exec) ที่ได้จากการ Deploy ใน Apps Script */
 var WEB_APP_URL="https://script.google.com/macros/s/AKfycbypbctcyFiIArFxYjr17tRH1xqkrEt2cAXS6mLua46UrqFUZBrbiq5fVCuPBf2WvD5y/exec";
 (function(){
-  if(typeof google!=="undefined"&&google.script&&google.script.run)return; /* รันในหน้า Apps Script เอง ไม่ต้องใช้ตัวเชื่อม */
+  if(typeof google!=="undefined"&&google.script&&google.script.run)return;
   function make(ok,fail){
     return new Proxy({},{get:function(_,name){
       if(name==="withSuccessHandler")return function(f){return make(f,fail)};
@@ -268,7 +268,6 @@ body{
 }
 @media (max-width:960px){.dash-top{grid-template-columns:1fr}}
 
-/* Stacked Bar Box per Area */
 .chart-frame{
   border:1px solid var(--line);border-radius:8px;
   padding:12px 12px 8px;background:rgba(35,38,45,.45);
@@ -283,7 +282,6 @@ body{
 .cat-leg span{display:inline-flex;align-items:center;gap:6px}
 .cat-leg i{width:10px;height:10px;border-radius:2px;display:inline-block}
 
-/* Donut Ring & Legend */
 .donut-col{display:flex;flex-direction:column;justify-content:space-between}
 .donut-box{position:relative;width:190px;height:190px;margin:0 auto}
 .donut-center{
@@ -298,7 +296,6 @@ body{
 .d-leg-lbl i{width:11px;height:11px;border-radius:2px;display:inline-block}
 .d-leg-val{font-weight:600;color:var(--cyan)}
 
-/* Bottom Grid: Table + Bar Chart */
 .dash-bot{
   display:grid;grid-template-columns:1fr 340px;gap:28px;
 }
@@ -333,10 +330,14 @@ table.dtbl tr.row-det.open{display:table-row}
 .p-card img{width:100%;height:100%;object-fit:cover;display:block}
 .p-card span{position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.75);color:#fff;font-size:10px;padding:2px;text-align:center}
 .p-st{font-size:12px;color:var(--mut);margin:4px 0 2px}.p-st.bad{color:var(--bad)}
-.p-topic{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
+.p-cat-group{margin-top:14px;background:rgba(0,0,0,.18);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.p-cat-title{font-size:12px;font-weight:700;color:var(--cyan);margin-bottom:6px;display:flex;justify-content:space-between}
+.p-topic{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.p-topic:first-of-type{margin-top:4px;padding-top:4px;border-top:0}
 .p-hd{display:flex;align-items:baseline;gap:8px;font-size:13px;line-height:1.4}
 .p-hd .k{color:var(--purple);font-weight:700}.p-hd .tt{color:var(--ink);flex:1;min-width:0}.p-hd .sc{font-weight:700;color:var(--cyan);white-space:nowrap}
 .p-topic .p-grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
+.btn-load-p{background:rgba(29,181,232,.15);color:var(--cyan);border:1px solid rgba(29,181,232,.4);border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer}
 .m-nav{position:absolute;top:50%;left:10px;transform:translateY(-50%);width:44px;height:64px;border:0;border-radius:12px;background:rgba(255,255,255,.14);color:#fff;font-size:34px;cursor:pointer;display:none;z-index:2}
 .m-nav.r{left:auto;right:10px}
 
@@ -354,7 +355,7 @@ select.date-sel{
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;flex-direction:column;padding:16px;z-index:100}
 .modal.on{display:flex}
 .modal img{max-width:100%;max-height:80vh;border-radius:8px}
-.modal p{color:#fff;font-size:14px;margin-top:10px}
+.modal p{color:#fff;font-size:14px;margin-top:10px;text-align:center;max-width:600px}
 .empty{text-align:center;color:var(--mut);padding:28px 0;font-size:13px}
 </style>
 </head>
@@ -431,7 +432,6 @@ select.date-sel{
 
   <!-- VIEW 2: DASHBOARD -->
   <div id="v-dash" class="view on">
-    <!-- TOP SECTION: Stacked Bar Chart by Area + Donut Chart -->
     <div class="dash-top">
       <div style="min-width:0">
         <div class="sec-hd">
@@ -472,7 +472,6 @@ select.date-sel{
       </div>
     </div>
 
-    <!-- BOTTOM SECTION: Area Audit Table + Multi-color Bar Chart -->
     <div class="dash-bot">
       <div style="min-width:0">
         <div class="sec-hd">
@@ -653,7 +652,7 @@ function updateSummary(){
   $("p-bar").style.width=(cnt*10)+"%";
 }
 
-var MAXP=6;   /* จำนวนรูปสูงสุดต่อหัวข้อ */
+var MAXP=6;
 function plist(v){return !v?[]:(Array.isArray(v)?v:[v])}
 function countPhotos(p){var n=0;if(p)for(var k in p)n+=plist(p[k]).length;return n}
 
@@ -664,12 +663,12 @@ function pickPhoto(k,inp){
   if(list.length>=MAXP){alert("แนบรูปได้สูงสุด "+MAXP+" รูปต่อหัวข้อ");inp.value="";return}
   var url=URL.createObjectURL(f),img=new Image();
   img.onload=function(){
-    var max=800,w=img.naturalWidth,h=img.naturalHeight;   /* ด้านยาวสุด 800px */
+    var max=800,w=img.naturalWidth,h=img.naturalHeight;
     var r=Math.min(1,max/Math.max(w,h));
     var c=document.createElement("canvas");
     c.width=Math.round(w*r);c.height=Math.round(h*r);
     c.getContext("2d").drawImage(img,0,0,c.width,c.height);
-    list.push(c.toDataURL("image/jpeg",0.68));            /* คุณภาพ JPEG 68% */
+    list.push(c.toDataURL("image/jpeg",0.68));
     URL.revokeObjectURL(url);
     renderThumbs(k);
   };
@@ -844,10 +843,10 @@ function loadDash(){
   google.script.run.withSuccessHandler(function(d){
     DASH=d;var ds=[];d.rows.forEach(function(r){if(ds.indexOf(r.d)<0)ds.push(r.d)});ds.sort();
     var today=todayStr();
-    if(ds.indexOf(today)<0)ds.push(today);ds.sort();   /* ให้มี "วันนี้" ในรายการเสมอ แม้ยังไม่มีข้อมูล */
+    if(ds.indexOf(today)<0)ds.push(today);ds.sort();
     DASH.dates=ds;var s=$("dsel");s.innerHTML="";
     ds.slice().reverse().forEach(function(x){var o=document.createElement("option");o.value=x;o.textContent=fmt(x)+(x===today?" (วันนี้)":"");s.appendChild(o)});
-    s.value=today;                                      /* ค่าเริ่มต้น = วันที่ปัจจุบัน */
+    s.value=today;
     render();
   }).withFailureHandler(function(e){
     $("tbl-body").innerHTML='<tr><td colspan="5" class="empty">โหลดข้อมูลไม่ได้: '+e.message+'</td></tr>';
@@ -902,12 +901,12 @@ function render(){
   $("d-fail").textContent=Math.round(nFail/nTot*100)+"%";
   try{drawDonut([nPass,nWarn,nFail])}catch(e){}
 
-  // 2. Stacked Bar Chart แบ่งตาม Area เหมือนเดิม
+  // 2. Stacked Bar Chart
   var sortedByCode=rsAll.slice().sort(function(a,b){return a.code<b.code?-1:1});
   if(sortedByCode.length)drawStackedArea(sortedByCode);
   else $("area-chart").innerHTML='<div class="empty">ยังไม่มีการตรวจในวันที่เลือก</div>';
 
-  // 3. Table Rows
+  // 3. Table Rows (แสดงรูปแยกตามหมวด 5ส และหัวข้อ)
   $("row-cnt").textContent=rs.length+" รายการ";
   var sorted=rs.slice().sort(function(a,b){return a.code<b.code?-1:1});
   var html="";
@@ -922,16 +921,30 @@ function render(){
 
     ROWMETA[idx]={d:r.d,code:r.code,st:pCount>0?0:2};
     if(pCount>0){
-      detHtml+='<div class="p-st" id="pst-'+idx+'">แตะเพื่อโหลดรูป…</div>';
-      KEYS.forEach(function(k,ki){
-        var ps=plist(r.photos[k]);if(!ps.length)return;
-        var it=ITEMS[ki],gk=idx+"|"+k;
-        GALS[gk]=ps.map(function(id,n){return{id:id,cap:r.code+" · ข้อ "+k+" "+it.t+" ("+(n+1)+"/"+ps.length+")"}});
-        detHtml+='<div class="p-topic"><div class="p-hd"><span class="k num">'+k+'</span><span class="tt">'+it.t+'</span><span class="sc num">'+r.s[ki]+'/10</span></div><div class="p-grid">';
-        ps.forEach(function(id,n){
-          detHtml+='<div class="p-card" onclick="openGal(\''+gk+'\','+n+',event)"><img data-id="'+id+'" alt=""><span>รูปที่ '+(n+1)+'</span></div>';
+      detHtml+='<div class="p-st" id="pst-'+idx+'">กำลังเตรียมโหลดรูปภาพ ('+pCount+' รูป)…</div>';
+      
+      // จัดกลุ่มรูปภาพตาม 5 หมวดหลัก -> หัวข้อย่อย
+      CATS.forEach(function(cname,ci){
+        var catItems=ITEMS.filter(function(it){return it.cat===ci && plist(r.photos[it.k]).length>0});
+        if(!catItems.length)return;
+        
+        detHtml+='<div class="p-cat-group"><div class="p-cat-title"><span>หมวดที่ '+(ci+1)+' · '+cname+'</span><span>รวมหมวด '+r.cat[ci]+'/20</span></div>';
+        catItems.forEach(function(it){
+          var ki=KEYS.indexOf(it.k);
+          var ps=plist(r.photos[it.k]);
+          var gk=idx+"|"+it.k;
+          GALS[gk]=ps.map(function(id,n){
+            return{id:id,cap:r.code+" · [หมวด "+(ci+1)+" "+cname+"] ข้อ "+it.k+" "+it.t+" ("+(n+1)+"/"+ps.length+")"};
+          });
+          detHtml+='<div class="p-topic">'+
+            '<div class="p-hd"><span class="k num">'+it.k+'</span><span class="tt">'+it.t+'</span><span class="sc num">'+r.s[ki]+'/10 คะแนน</span></div>'+
+            '<div class="p-grid">';
+          ps.forEach(function(id,n){
+            detHtml+='<div class="p-card" onclick="openGal(\''+gk+'\','+n+',event)"><img data-id="'+id+'" alt="ข้อ '+it.k+'"><span>ข้อ '+it.k+' (รูป '+(n+1)+')</span></div>';
+          });
+          detHtml+='</div></div>';
         });
-        detHtml+='</div></div>';
+        detHtml+='</div>';
       });
     }
 
@@ -939,16 +952,21 @@ function render(){
       '<td class="c-name">'+r.name+'</td>'+
       '<td class="num">'+r.code+'</td>'+
       '<td class="c-score num">'+r.total+' ('+pc(r.pct)+')</td>'+
-      '<td>'+(pCount>0?'📷 '+pCount+' รูป':'–')+'</td>'+
+      '<td>'+(pCount>0?'<button type="button" class="btn-load-p">📷 ดูรูป '+pCount+' รูป ▾</button>':'–')+'</td>'+
       '<td style="color:'+(r.ok?'var(--cyan)':'var(--purple)')+';font-weight:600">'+(r.ok?'Pass':'Action')+'</td>'+
     '</tr>'+
-    '<tr class="row-det" id="rdet-'+idx+'">'+
+    '<tr class="row-det'+(pCount>0?' open':'')+'" id="rdet-'+idx+'">'+
       '<td colspan="5"><div class="det-inner">'+detHtml+'</div></td>'+
     '</tr>';
   });
   $("tbl-body").innerHTML=html||'<tr><td colspan="5" class="empty">'+(rsAll.length?'ไม่พบข้อมูลที่ตรงตามเงื่อนไข':'ยังไม่มีการตรวจในวันที่เลือก')+'</td></tr>';
 
-  // 4. Multi-Color Bar Chart (Bottom Right)
+  // สั่งโหลดรูปอัตโนมัติทันทีสำหรับแถวที่มีรูปภาพ
+  sorted.forEach(function(r,idx){
+    if(ROWMETA[idx]&&ROWMETA[idx].st===0)loadRowPhotos(idx);
+  });
+
+  // 4. Multi-Color Bar Chart
   drawBarChart(sorted);
 }
 
@@ -1009,10 +1027,8 @@ function drawStackedArea(rs){
       acc+=v;
     });
 
-    // เปอร์เซ็นต์รวมด้านบนแท่ง
     svg+='<text x="'+cx+'" y="'+(y(acc)-6)+'" text-anchor="middle" fill="#1db5e8" font-size="10" font-weight="700">'+Math.round(r.pct*100)+'%</text>';
 
-    // ชื่อพื้นที่แนวตั้ง + รหัส Area ด้านล่าง
     var shortName=r.name.length>16?r.name.slice(0,15)+'…':r.name;
     svg+='<text transform="translate('+(cx+3)+','+(top+ph+8)+') rotate(-90)" text-anchor="end" fill="#cbd5e1" font-size="9.5">'+shortName+'</text>';
     svg+='<text x="'+cx+'" y="'+(H-6)+'" text-anchor="middle" fill="#8e95a2" font-size="9" font-weight="600">'+r.code.replace("Area ","A")+'</text>';
