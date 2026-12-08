@@ -706,7 +706,7 @@ $("f-sub").onclick=function(){
   };
 
   google.script.run.withSuccessHandler(function(res){
-    alert("บันทึกผลการตรวจ "+CUR_AREA[0]+" เรียบร้อยแล้ว (รวม "+res.total+" คะแนน)");
+    alert("บันทึกผลการตรวจ "+CUR_AREA[0]+" เรียบร้อยแล้ว (รวม "+res.total+" คะแนน)"+(res.photoError?"\n\nแต่บันทึกรูปไม่สำเร็จ: "+res.photoError:""));
     DASH=null;
     $("form-box").style.display="none";
     $("dock").classList.remove("on");
