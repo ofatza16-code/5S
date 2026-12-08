@@ -241,6 +241,10 @@ body{
 .sc-foot{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:8px}
 
 .prev-box{margin-top:10px;position:relative;display:none}.prev-box.show{display:block}
+.thumbs{display:none;flex-wrap:wrap;gap:8px;margin-top:10px}.thumbs.show{display:flex}
+.th{position:relative;width:78px;height:78px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th button{position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:16px;line-height:1;cursor:pointer;padding:0}
 .prev-box img{width:100%;max-height:200px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}
 .prev-del{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.75);color:#fff;border:0;border-radius:6px;padding:4px 8px;font-size:11px;cursor:pointer}
 
@@ -599,10 +603,7 @@ function openForm(area){
           '<span>0 = ปรับปรุง · 10 = ดีเยี่ยม</span>'+
           '<span id="st-'+it.k+'">ยังไม่ได้ให้คะแนน</span>'+
         '</div>'+
-        '<div class="prev-box" id="pv-'+it.k+'">'+
-          '<img id="im-'+it.k+'" src="">'+
-          '<button type="button" class="prev-del" onclick="delPhoto(\''+it.k+'\')">ลบรูป</button>'+
-        '</div>'+
+        '<div class="thumbs" id="pv-'+it.k+'"></div>'+
       '</div>';
     });
     html+='</div>';
@@ -643,34 +644,46 @@ function updateSummary(){
   $("p-bar").style.width=(cnt*10)+"%";
 }
 
+var MAXP=6;   /* จำนวนรูปสูงสุดต่อหัวข้อ */
+function plist(v){return !v?[]:(Array.isArray(v)?v:[v])}
+function countPhotos(p){var n=0;if(p)for(var k in p)n+=plist(p[k]).length;return n}
+
 function pickPhoto(k,inp){
   var f=inp.files&&inp.files[0];
   if(!f)return;
+  var list=PHOTOS[k]||(PHOTOS[k]=[]);
+  if(list.length>=MAXP){alert("แนบรูปได้สูงสุด "+MAXP+" รูปต่อหัวข้อ");inp.value="";return}
   var url=URL.createObjectURL(f),img=new Image();
   img.onload=function(){
-    var max=1024,w=img.naturalWidth,h=img.naturalHeight;
+    var max=800,w=img.naturalWidth,h=img.naturalHeight;   /* ด้านยาวสุด 800px */
     var r=Math.min(1,max/Math.max(w,h));
     var c=document.createElement("canvas");
     c.width=Math.round(w*r);c.height=Math.round(h*r);
     c.getContext("2d").drawImage(img,0,0,c.width,c.height);
-    var b64=c.toDataURL("image/jpeg",0.78);
-    PHOTOS[k]=b64;
-    $("im-"+k).src=b64;
-    $("pv-"+k).classList.add("show");
-    $("cb-"+k).classList.add("has");
-    $("cb-"+k).firstChild.textContent="✓ แนบรูปแล้ว";
+    list.push(c.toDataURL("image/jpeg",0.68));            /* คุณภาพ JPEG 68% */
     URL.revokeObjectURL(url);
+    renderThumbs(k);
   };
+  img.onerror=function(){URL.revokeObjectURL(url);alert("เปิดรูปไม่ได้ ลองถ่ายใหม่")};
   img.src=url;
   inp.value="";
 }
 
-function delPhoto(k){
-  delete PHOTOS[k];
-  $("im-"+k).src="";
-  $("pv-"+k).classList.remove("show");
-  $("cb-"+k).classList.remove("has");
-  $("cb-"+k).firstChild.textContent="📷 ถ่ายรูป";
+function renderThumbs(k){
+  var list=PHOTOS[k]||[],box=$("pv-"+k),cb=$("cb-"+k);
+  box.innerHTML=list.map(function(b,i){
+    return '<div class="th"><img src="'+b+'"><button type="button" aria-label="ลบรูป" onclick="delPhoto(\''+k+'\','+i+')">×</button></div>';
+  }).join("");
+  box.classList.toggle("show",list.length>0);
+  cb.classList.toggle("has",list.length>0);
+  cb.firstChild.textContent=list.length?("✓ "+list.length+" รูป · เพิ่ม"):"📷 ถ่ายรูป";
+}
+
+function delPhoto(k,i){
+  var list=PHOTOS[k]||[];
+  list.splice(i,1);
+  if(!list.length)delete PHOTOS[k];
+  renderThumbs(k);
 }
 
 $("f-sub").onclick=function(){
@@ -790,14 +803,18 @@ function loadDash(){
   $("tbl-body").innerHTML='<tr><td colspan="5" class="empty">กำลังโหลดข้อมูล...</td></tr>';
   google.script.run.withSuccessHandler(function(d){
     DASH=d;var ds=[];d.rows.forEach(function(r){if(ds.indexOf(r.d)<0)ds.push(r.d)});ds.sort();
+    var today=todayStr();
+    if(ds.indexOf(today)<0)ds.push(today);ds.sort();   /* ให้มี "วันนี้" ในรายการเสมอ แม้ยังไม่มีข้อมูล */
     DASH.dates=ds;var s=$("dsel");s.innerHTML="";
-    ds.slice().reverse().forEach(function(x){var o=document.createElement("option");o.value=x;o.textContent=fmt(x);s.appendChild(o)});
+    ds.slice().reverse().forEach(function(x){var o=document.createElement("option");o.value=x;o.textContent=fmt(x)+(x===today?" (วันนี้)":"");s.appendChild(o)});
+    s.value=today;                                      /* ค่าเริ่มต้น = วันที่ปัจจุบัน */
     render();
   }).withFailureHandler(function(e){
     $("tbl-body").innerHTML='<tr><td colspan="5" class="empty">โหลดข้อมูลไม่ได้: '+e.message+'</td></tr>';
   }).getDashboard();
 }
 
+function todayStr(){var n=new Date(),p=function(x){return("0"+x).slice(-2)};return n.getFullYear()+"-"+p(n.getMonth()+1)+"-"+p(n.getDate())}
 function fmt(d){var p=d.split("-");return p[2]+"/"+p[1]+"/"+p[0]}
 function pc(x){return Math.round(x*100)+"%"}
 function avg(a){return a.length?a.reduce(function(x,y){return x+y},0)/a.length:0}
@@ -843,21 +860,22 @@ function render(){
   $("d-pass").textContent=Math.round(nPass/nTot*100)+"%";
   $("d-warn").textContent=Math.round(nWarn/nTot*100)+"%";
   $("d-fail").textContent=Math.round(nFail/nTot*100)+"%";
-  drawDonut([nPass,nWarn,nFail]);
+  try{drawDonut([nPass,nWarn,nFail])}catch(e){}
 
   // 2. Stacked Bar Chart แบ่งตาม Area เหมือนเดิม
   var sortedByCode=rsAll.slice().sort(function(a,b){return a.code<b.code?-1:1});
-  drawStackedArea(sortedByCode);
+  if(sortedByCode.length)drawStackedArea(sortedByCode);
+  else $("area-chart").innerHTML='<div class="empty">ยังไม่มีการตรวจในวันที่เลือก</div>';
 
   // 3. Table Rows
   $("row-cnt").textContent=rs.length+" รายการ";
   var sorted=rs.slice().sort(function(a,b){return a.code<b.code?-1:1});
   var html="";
   sorted.forEach(function(r,idx){
-    var pCount=r.photos?Object.keys(r.photos).length:0;
+    var pCount=countPhotos(r.photos);
     var detHtml='<div class="det-scores">';
     r.s.forEach(function(v,i){
-      var hasP=r.photos&&r.photos[KEYS[i]];
+      var hasP=r.photos&&plist(r.photos[KEYS[i]]).length;
       detHtml+='<div class="det-cell'+(v<7?' low':'')+'"><em>'+KEYS[i]+(hasP?' 📷':'')+'</em><b class="num">'+v+'</b></div>';
     });
     detHtml+='</div>';
@@ -865,11 +883,11 @@ function render(){
     if(pCount>0){
       detHtml+='<div class="p-grid">';
       KEYS.forEach(function(k){
-        if(r.photos[k]){
-          var cap=r.code+' · ข้อ '+k;
-          detHtml+='<div class="p-card" onclick="showImg(\''+r.photos[k]+'\',\''+cap+'\',event)">'+
-            '<img src="'+r.photos[k]+'" loading="lazy"><span>ข้อ '+k+'</span></div>';
-        }
+        plist(r.photos[k]).forEach(function(u,n){
+          var cap=r.code+' · ข้อ '+k+' (รูปที่ '+(n+1)+')';
+          detHtml+='<div class="p-card" onclick="showImg(\''+u+'\',\''+cap+'\',event)">'+
+            '<img src="'+u+'" loading="lazy"><span>ข้อ '+k+(n?' · '+(n+1):'')+'</span></div>';
+        });
       });
       detHtml+='</div>';
     }
@@ -885,7 +903,7 @@ function render(){
       '<td colspan="5"><div class="det-inner">'+detHtml+'</div></td>'+
     '</tr>';
   });
-  $("tbl-body").innerHTML=html||'<tr><td colspan="5" class="empty">ไม่พบข้อมูลที่ตรงตามเงื่อนไข</td></tr>';
+  $("tbl-body").innerHTML=html||'<tr><td colspan="5" class="empty">'+(rsAll.length?'ไม่พบข้อมูลที่ตรงตามเงื่อนไข':'ยังไม่มีการตรวจในวันที่เลือก')+'</td></tr>';
 
   // 4. Multi-Color Bar Chart (Bottom Right)
   drawBarChart(sorted);
