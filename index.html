@@ -332,6 +332,7 @@ table.dtbl tr.row-det.open{display:table-row}
 .p-card{position:relative;border-radius:6px;overflow:hidden;aspect-ratio:1/1;border:1px solid var(--line);cursor:pointer}
 .p-card img{width:100%;height:100%;object-fit:cover;display:block}
 .p-card span{position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.75);color:#fff;font-size:10px;padding:2px;text-align:center}
+.p-st{font-size:12px;color:var(--mut);margin:4px 0 2px}.p-st.bad{color:var(--bad)}
 .p-topic{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
 .p-hd{display:flex;align-items:baseline;gap:8px;font-size:13px;line-height:1.4}
 .p-hd .k{color:var(--purple);font-weight:700}.p-hd .tt{color:var(--ink);flex:1;min-width:0}.p-hd .sc{font-weight:700;color:var(--cyan);white-space:nowrap}
@@ -800,7 +801,7 @@ function photoMode(){
 if(!canLive())photoMode();
 
 /* ========== DASHBOARD ========== */
-var GALS={},GCUR={g:null,i:0};
+var GALS={},GCUR={g:null,i:0},ROWMETA={},DATA={};
 function imgErr(el){
   var m=String(el.src).match(/[?&]id=([^&]+)/)||String(el.src).match(/\/d\/([^=\/]+)/);
   var t=+el.dataset.t||0;
@@ -821,7 +822,8 @@ function openGal(g,i,e){
   var list=GALS[g];if(!list||!list.length)return;
   GCUR={g:g,i:(i+list.length)%list.length};
   var p=list[GCUR.i];
-  $("m-img").dataset.t=0;$("m-img").src=p.u;$("m-cap").textContent=p.cap;
+  if(!DATA[p.id]){GCUR={g:null,i:0};return}
+  $("m-img").dataset.t=0;$("m-img").src=DATA[p.id];$("m-cap").textContent=p.cap;
   var many=list.length>1;$("m-prev").style.display=$("m-next").style.display=many?"block":"none";
   $("modal").classList.add("on");
 }
@@ -916,14 +918,16 @@ function render(){
     });
     detHtml+='</div>';
 
+    ROWMETA[idx]={d:r.d,code:r.code,st:pCount>0?0:2};
     if(pCount>0){
+      detHtml+='<div class="p-st" id="pst-'+idx+'">แตะเพื่อโหลดรูป…</div>';
       KEYS.forEach(function(k,ki){
         var ps=plist(r.photos[k]);if(!ps.length)return;
         var it=ITEMS[ki],gk=idx+"|"+k;
-        GALS[gk]=ps.map(function(u,n){return{u:u,cap:r.code+" · ข้อ "+k+" "+it.t+" ("+(n+1)+"/"+ps.length+")"}});
+        GALS[gk]=ps.map(function(id,n){return{id:id,cap:r.code+" · ข้อ "+k+" "+it.t+" ("+(n+1)+"/"+ps.length+")"}});
         detHtml+='<div class="p-topic"><div class="p-hd"><span class="k num">'+k+'</span><span class="tt">'+it.t+'</span><span class="sc num">'+r.s[ki]+'/10</span></div><div class="p-grid">';
-        ps.forEach(function(u,n){
-          detHtml+='<div class="p-card" onclick="openGal(\''+gk+'\','+n+',event)"><img src="'+u+'" loading="lazy" onerror="imgErr(this)"><span>รูปที่ '+(n+1)+'</span></div>';
+        ps.forEach(function(id,n){
+          detHtml+='<div class="p-card" onclick="openGal(\''+gk+'\','+n+',event)"><img data-id="'+id+'" alt=""><span>รูปที่ '+(n+1)+'</span></div>';
         });
         detHtml+='</div></div>';
       });
@@ -948,7 +952,26 @@ function render(){
 
 function toggleRow(idx){
   var el=$("rdet-"+idx);
-  if(el)el.classList.toggle("open");
+  if(!el)return;
+  el.classList.toggle("open");
+  var m=ROWMETA[idx];
+  if(el.classList.contains("open")&&m&&m.st===0)loadRowPhotos(idx);
+}
+function loadRowPhotos(idx){
+  var m=ROWMETA[idx],st=$("pst-"+idx);m.st=1;
+  if(st){st.style.display="block";st.className="p-st";st.textContent="กำลังโหลดรูป…"}
+  google.script.run.withSuccessHandler(function(map){
+    for(var id in map)DATA[id]=map[id];
+    m.st=2;
+    var n=0;
+    $("rdet-"+idx).querySelectorAll("img[data-id]").forEach(function(im){
+      var v=DATA[im.dataset.id];if(v){im.src=v;n++}else{im.style.opacity=.2}
+    });
+    if(st){if(n)st.style.display="none";else{st.className="p-st bad";st.textContent="ไม่พบไฟล์รูปใน Google Drive (อาจถูกลบหรือย้าย)"}}
+  }).withFailureHandler(function(e){
+    m.st=0;
+    if(st){st.className="p-st bad";st.textContent="โหลดรูปไม่ได้: "+e.message+" — แตะแถวเพื่อลองใหม่"}
+  }).getRowPhotos(m.d,m.code);
 }
 
 /* ---------- Stacked Bar Chart แบ่งตาม Area ---------- */
