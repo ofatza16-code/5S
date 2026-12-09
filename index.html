@@ -9,7 +9,7 @@
 <script>
 /* ===== ตัวเชื่อม GitHub Pages -> Apps Script =====
    วาง URL ของ Web app (ลงท้าย /exec) ที่ได้จากการ Deploy ใน Apps Script */
-var WEB_APP_URL="https://script.google.com/macros/s/AKfycbxj_OO3OHR_wTJcbMY3JgvE4VDGN3a9SMvnTeEpPFVgQ8uci7xK9rjFudzX4wFMeHdb/exec";
+var WEB_APP_URL="https://script.google.com/macros/s/AKfycbypbctcyFiIArFxYjr17tRH1xqkrEt2cAXS6mLua46UrqFUZBrbiq5fVCuPBf2WvD5y/exec";
 (function(){
   if(typeof google!=="undefined"&&google.script&&google.script.run)return;
   function make(ok,fail){
@@ -444,7 +444,10 @@ select.date-sel{
       <div style="min-width:0">
         <div class="sec-hd">
           <h2>5S Audit Summary (รายพื้นที่)</h2>
-          <select class="date-sel" id="dsel"></select>
+          <div style="display:flex;align-items:center;gap:10px">
+            <span style="font-size:12px;color:var(--mut)" id="area-prog-lbl"></span>
+            <select class="date-sel" id="dsel"></select>
+          </div>
         </div>
         <div class="chart-frame">
           <div class="scroll-x" id="area-chart"></div>
@@ -585,10 +588,12 @@ function msg(t,bad){$("msg").textContent=t||"";$("msg").className="msg"+(bad?" b
 function fillAreaSelect(list){
   AREAS=list||[];
   var sel=$("area-pick");
-  if(!sel)return;
-  sel.innerHTML='<option value="">-- เลือกพื้นที่ตรวจ --</option>'+AREAS.map(function(a){
-    return '<option value="'+a[0]+'">'+a[0]+' · '+a[1]+'</option>';
-  }).join("");
+  if(sel){
+    sel.innerHTML='<option value="">-- เลือกพื้นที่ตรวจ --</option>'+AREAS.map(function(a){
+      return '<option value="'+a[0]+'">'+a[0]+' · '+a[1]+'</option>';
+    }).join("");
+  }
+  if(DASH)render();
 }
 $("btn-pick-go").onclick=function(){
   var code=$("area-pick").value;
@@ -985,10 +990,29 @@ function render(){
   $("d-fail").textContent=Math.round(nFail/nTot*100)+"%";
   try{drawDonut([nPass,nWarn,nFail])}catch(e){}
 
-  // 2. Stacked Bar Chart
-  var sortedByCode=rsAll.slice().sort(function(a,b){return a.code<b.code?-1:1});
-  if(sortedByCode.length)drawStackedArea(sortedByCode);
-  else $("area-chart").innerHTML='<div class="empty">ยังไม่มีการตรวจในวันที่เลือก</div>';
+  // 2. Stacked Bar Chart (แสดงทุก Area เรียงตามลำดับ ทั้งที่ให้คะแนนแล้วและยังไม่ให้คะแนน)
+  var masterList=(AREAS&&AREAS.length)?AREAS:(DASH.areas||[]);
+  var byCode={};
+  rsAll.forEach(function(r){byCode[r.code]=r});
+  var allCodesMap={};
+  masterList.forEach(function(a){allCodesMap[a[0]]=a[1]});
+  rsAll.forEach(function(r){if(!allCodesMap[r.code])allCodesMap[r.code]=r.name});
+  var allAreaItems=Object.keys(allCodesMap).sort(function(a,b){
+    var na=parseInt(a.replace(/\D/g,""),10),nb=parseInt(b.replace(/\D/g,""),10);
+    if(!isNaN(na)&&!isNaN(nb)&&na!==nb)return na-nb;
+    return a<b?-1:(a>b?1:0);
+  }).map(function(code){
+    if(byCode[code]){
+      var item=Object.assign({},byCode[code]);
+      item.scored=true;
+      return item;
+    }
+    return {code:code,name:allCodesMap[code],cat:[0,0,0,0,0],total:0,pct:0,ok:false,scored:false};
+  });
+  var scoredCnt=allAreaItems.filter(function(x){return x.scored}).length;
+  $("area-prog-lbl").textContent=allAreaItems.length?("ตรวจแล้ว "+scoredCnt+"/"+allAreaItems.length+" พื้นที่"):"";
+  if(allAreaItems.length)drawStackedArea(allAreaItems);
+  else $("area-chart").innerHTML='<div class="empty">ยังไม่มีรายชื่อพื้นที่ใน Master_Area</div>';
 
   // 3. Table Rows (แสดงรูปแยกตามหมวด 5ส และหัวข้อ)
   $("row-cnt").textContent=rs.length+" รายการ";
@@ -1078,16 +1102,17 @@ function loadRowPhotos(idx){
   }).getRowPhotos(m.d,m.code);
 }
 
-/* ---------- Stacked Bar Chart แบ่งตาม Area ---------- */
+/* ---------- Stacked Bar Chart แบ่งตาม Area (แสดงทุก Area) ---------- */
 function drawStackedArea(rs){
   var box=$("area-chart");
   if(!rs.length){
-    box.innerHTML='<div class="empty">ไม่มีข้อมูลพื้นที่ในวันที่เลือก</div>';
+    box.innerHTML='<div class="empty">ไม่มีข้อมูลพื้นที่ในระบบ</div>';
     $("cat-leg").innerHTML="";
     return;
   }
   var n=rs.length,L=34,maxVal=110;
-  var pitch=Math.max(36,Math.min(54,Math.floor((box.clientWidth||640-L)/n)));
+  var availW=Math.max(300,(box.clientWidth||640)-L-12);
+  var pitch=Math.max(38,Math.min(54,Math.floor(availW/n)));
   var bw=Math.min(32,Math.round(pitch*.64));
   var W=Math.max(box.clientWidth||640,L+n*pitch+12);
   var top=24,ph=195,labH=108,H=top+ph+labH+20;
@@ -1102,20 +1127,27 @@ function drawStackedArea(rs){
 
   rs.forEach(function(r,i){
     var cx=L+i*pitch+pitch/2;
-    var acc=0;
-    r.cat.forEach(function(v,k){
-      if(v<=0)return;
-      var y1=y(acc+v),h=y(acc)-y1;
-      svg+='<rect x="'+(cx-bw/2)+'" y="'+y1+'" width="'+bw+'" height="'+Math.max(0,h)+'" rx="2" fill="'+CAT_COLS[k]+'"/>';
-      if(h>12)svg+='<text x="'+cx+'" y="'+(y1+h/2+3.5)+'" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="700">'+v+'</text>';
-      acc+=v;
-    });
-
-    svg+='<text x="'+cx+'" y="'+(y(acc)-6)+'" text-anchor="middle" fill="#1db5e8" font-size="10" font-weight="700">'+Math.round(r.pct*100)+'%</text>';
+    if(r.scored){
+      var acc=0;
+      r.cat.forEach(function(v,k){
+        if(v<=0)return;
+        var y1=y(acc+v),h=y(acc)-y1;
+        svg+='<rect x="'+(cx-bw/2)+'" y="'+y1+'" width="'+bw+'" height="'+Math.max(0,h)+'" rx="2" fill="'+CAT_COLS[k]+'"/>';
+        if(h>12)svg+='<text x="'+cx+'" y="'+(y1+h/2+3.5)+'" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="700">'+v+'</text>';
+        acc+=v;
+      });
+      svg+='<text x="'+cx+'" y="'+(y(acc)-6)+'" text-anchor="middle" fill="#1db5e8" font-size="10" font-weight="700">'+Math.round(r.pct*100)+'%</text>';
+    }else{
+      var y0=y(0),yFull=y(100);
+      svg+='<rect x="'+(cx-bw/2)+'" y="'+yFull+'" width="'+bw+'" height="'+(y0-yFull)+'" rx="3" fill="rgba(255,255,255,0.02)" stroke="#4b5160" stroke-width="1" stroke-dasharray="3,3"/>';
+      svg+='<text x="'+cx+'" y="'+(y0-8)+'" text-anchor="middle" fill="#6b7280" font-size="8.5" font-weight="600">รอตรวจ</text>';
+    }
 
     var shortName=r.name.length>16?r.name.slice(0,15)+'…':r.name;
-    svg+='<text transform="translate('+(cx+3)+','+(top+ph+8)+') rotate(-90)" text-anchor="end" fill="#cbd5e1" font-size="9.5">'+shortName+'</text>';
-    svg+='<text x="'+cx+'" y="'+(H-6)+'" text-anchor="middle" fill="#8e95a2" font-size="9" font-weight="600">'+r.code.replace("Area ","A")+'</text>';
+    var nameColor=r.scored?"#cbd5e1":"#6b7280";
+    var codeColor=r.scored?"#1db5e8":"#6b7280";
+    svg+='<text transform="translate('+(cx+3)+','+(top+ph+8)+') rotate(-90)" text-anchor="end" fill="'+nameColor+'" font-size="9.5">'+shortName+'</text>';
+    svg+='<text x="'+cx+'" y="'+(H-6)+'" text-anchor="middle" fill="'+codeColor+'" font-size="9" font-weight="600">'+r.code.replace("Area ","A")+'</text>';
   });
 
   svg+='</svg>';
@@ -1123,7 +1155,7 @@ function drawStackedArea(rs){
 
   $("cat-leg").innerHTML=CATS.map(function(c,k){
     return '<span><i style="background:'+CAT_COLS[k]+'"></i>'+(k+1)+'. '+c+'</span>';
-  }).join("");
+  }).join("")+'<span><i style="background:transparent;border:1px dashed #6b7280"></i>ยังไม่ให้คะแนน</span>';
 }
 
 /* ---------- SVG Chart 2: Donut Ring ---------- */
