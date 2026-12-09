@@ -40,6 +40,7 @@ var WEB_APP_URL="https://script.google.com/macros/s/AKfycbypbctcyFiIArFxYjr17tRH
 })();
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<script>if(!window.jsQR){var s=document.createElement("script");s.src="./jsQR.min.js";document.head.appendChild(s);}</script>
 <style>
 :root{
   --sb-bg:#f4f5f7;
@@ -768,18 +769,27 @@ function accept(t){
   openForm(a);
   return true;
 }
+function scanRegion(v,sx,sy,sw,sh,maxDim){
+  if(!window.jsQR||sw<=0||sh<=0)return null;
+  var sc=Math.min(1,maxDim/Math.max(sw,sh));
+  canvas.width=Math.max(1,Math.round(sw*sc));
+  canvas.height=Math.max(1,Math.round(sh*sc));
+  ctx.drawImage(v,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
+  var d=ctx.getImageData(0,0,canvas.width,canvas.height);
+  var c=jsQR(d.data,d.width,d.height,{inversionAttempts:"attemptBoth"});
+  return c&&c.data?c.data:null;
+}
 function tick(){
   if(!scanning)return;
   var v=$("vid");
   if(v.readyState>=2&&v.videoWidth){
-    var s=Math.min(1,640/v.videoWidth);
-    canvas.width=Math.round(v.videoWidth*s);
-    canvas.height=Math.round(v.videoHeight*s);
-    ctx.drawImage(v,0,0,canvas.width,canvas.height);
     try{
-      var d=ctx.getImageData(0,0,canvas.width,canvas.height);
-      var c=window.jsQR&&jsQR(d.data,d.width,d.height,{inversionAttempts:"attemptBoth"});
-      if(c&&c.data&&accept(c.data))return;
+      var vw=v.videoWidth,vh=v.videoHeight;
+      var minSide=Math.min(vw,vh);
+      var cw=Math.round(minSide*0.72),ch=cw;
+      var cx=Math.round((vw-cw)/2),cy=Math.round((vh-ch)/2);
+      var hit=scanRegion(v,cx,cy,cw,ch,540)||scanRegion(v,0,0,vw,vh,640);
+      if(hit&&accept(hit))return;
     }catch(e){}
     if(det){
       det.detect(v).then(function(r){
