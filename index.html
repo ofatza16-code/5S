@@ -9,7 +9,7 @@
 <script>
 /* ===== ตัวเชื่อม GitHub Pages -> Apps Script =====
    วาง URL ของ Web app (ลงท้าย /exec) ที่ได้จากการ Deploy ใน Apps Script */
-var WEB_APP_URL="https://script.google.com/macros/s/AKfycbwupoVB4btkkgm1qO3XEh8-WR3sxNRONRHa5T-mwbp7MQc4ODGEqZNrddKSIUS8hA/exec";
+var WEB_APP_URL="https://script.google.com/macros/s/AKfycbyI5T1NtFk0xHcpcV7AFkIbL-ZF0R8TGDMAE9hCsnFpOcIUDfNnLJa4dTxSVeoHrG8M/exec";
 (function(){
   if(typeof google!=="undefined"&&google.script&&google.script.run)return;
   function make(ok,fail){
@@ -444,8 +444,10 @@ select.date-sel{
       <div style="min-width:0">
         <div class="sec-hd">
           <h2>5S Audit Summary (รายพื้นที่)</h2>
-          <div style="display:flex;align-items:center;gap:10px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <span style="font-size:12px;color:var(--mut)" id="area-prog-lbl"></span>
+            <span style="font-size:11px;color:var(--cyan)" id="rt-status"></span>
+            <button type="button" class="btn-ghost" id="btn-rt-refresh" style="padding:4px 10px;font-size:11px;border-color:var(--cyan);color:var(--cyan)">↻ รีเฟรช</button>
             <select class="date-sel" id="dsel"></select>
           </div>
         </div>
@@ -565,17 +567,40 @@ var ITEMS=[
 var CUR_AREA=null,SCORES={},PHOTOS={};
 
 /* ---------- Navigation ---------- */
+var RT_TIMER=null;
+function normCode(c){
+  var s=String(c||"").trim();
+  var m=s.match(/^area\s*0*(\d{1,3})$/i);
+  if(m){
+    var num=parseInt(m[1],10);
+    return "Area "+(num<10?"0"+num:String(num));
+  }
+  return s;
+}
+function stopRt(){
+  if(RT_TIMER){clearInterval(RT_TIMER);RT_TIMER=null;}
+}
+function startRt(){
+  stopRt();
+  RT_TIMER=setInterval(function(){
+    if($("v-dash").classList.contains("on") && !document.hidden){
+      loadDash(true);
+    }
+  },15000);
+}
 function tab(n){
   $("v-scan").className="view"+(n==1?" on":"");
   $("v-dash").className="view"+(n==2?" on":"");
   $("n1").className="sb-item"+(n==1?" on":"");
   $("n2").className="sb-item"+(n==2?" on":"");
   if(n==1){
+    stopRt();
     if($("form-box").style.display==="block")$("dock").classList.add("on");
   }else{
     stop();
     $("dock").classList.remove("on");
-    if(!DASH)loadDash();else render();
+    loadDash(false);
+    startRt();
   }
 }
 $("n1").onclick=function(){tab(1)};
@@ -927,18 +952,80 @@ var tx=0;
 $("modal").addEventListener("touchstart",function(e){tx=e.changedTouches[0].clientX},{passive:true});
 $("modal").addEventListener("touchend",function(e){var d=e.changedTouches[0].clientX-tx;if(Math.abs(d)>50)galStep(d<0?1:-1)},{passive:true});
 
-function loadDash(){
-  $("tbl-body").innerHTML='<tr><td colspan="5" class="empty">กำลังโหลดข้อมูล...</td></tr>';
+function loadDash(silent){
+  var prevDay=$("dsel")?$("dsel").value:"";
+  if(!silent && !DASH){
+    $("tbl-body").innerHTML='<tr><td colspan="5" class="empty">กำลังโหลดข้อมูลเรียลไทม์...</td></tr>';
+  }
+  if($("rt-status"))$("rt-status").textContent="กำลังอัปเดต...";
   google.script.run.withSuccessHandler(function(d){
-    DASH=d;var ds=[];d.rows.forEach(function(r){if(ds.indexOf(r.d)<0)ds.push(r.d)});ds.sort();
+    if(!d)d={target:0.9,areas:[],rows:[]};
+    if(Array.isArray(d.areas)&&d.areas.length){
+      AREAS=d.areas.map(function(a){return [normCode(a[0]),String(a[1]||"").trim()];});
+      fillAreaSelect(AREAS);
+    }
+    var normRows=(Array.isArray(d.rows)?d.rows:[]).map(function(r){
+      var sArr=Array.isArray(r.s)?r.s.map(function(x){return Number(x)||0}):[0,0,0,0,0,0,0,0,0,0];
+      var catArr=Array.isArray(r.cat)?r.cat.map(function(x){return Number(x)||0}):[
+        sArr[0]+sArr[1],sArr[2]+sArr[3],sArr[4]+sArr[5],sArr[6]+sArr[7],sArr[8]+sArr[9]
+      ];
+      var catSum=catArr.reduce(function(a,b){return a+b},0);
+      var tot=Number(r.total);
+      if(!isFinite(tot)||tot<=0)tot=catSum;
+      var pct=Number(r.pct);
+      if(!isFinite(pct)||pct<0)pct=tot/100;
+      if(pct>1.001)pct=pct/100;
+      var targetVal=Number(d.target)||0.9;
+      if(targetVal>1.001)targetVal=targetVal/100;
+      var dStr=String(r.d||"").trim().slice(0,10);
+      return Object.assign({},r,{
+        d:dStr,
+        code:normCode(r.code),
+        name:String(r.name||"").trim(),
+        s:sArr,
+        cat:catArr,
+        total:tot,
+        pct:pct,
+        ok:pct>=targetVal
+      });
+    });
+    DASH={
+      target:(Number(d.target)>1.001?Number(d.target)/100:(Number(d.target)||0.9)),
+      areas:AREAS,
+      rows:normRows
+    };
+    var ds=[];
+    normRows.forEach(function(r){if(r.d&&ds.indexOf(r.d)<0)ds.push(r.d)});
     var today=todayStr();
-    if(ds.indexOf(today)<0)ds.push(today);ds.sort();
-    DASH.dates=ds;var s=$("dsel");s.innerHTML="";
-    ds.slice().reverse().forEach(function(x){var o=document.createElement("option");o.value=x;o.textContent=fmt(x)+(x===today?" (วันนี้)":"");s.appendChild(o)});
-    s.value=today;
+    if(ds.indexOf(today)<0)ds.push(today);
+    ds.sort();
+    DASH.dates=ds;
+    var s=$("dsel");
+    s.innerHTML="";
+    ds.slice().reverse().forEach(function(x){
+      var o=document.createElement("option");
+      o.value=x;
+      o.textContent=fmt(x)+(x===today?" (วันนี้)":"");
+      s.appendChild(o);
+    });
+    if(prevDay && ds.indexOf(prevDay)>-1){
+      s.value=prevDay;
+    }else if(normRows.some(function(r){return r.d===today})){
+      s.value=today;
+    }else if(normRows.length){
+      s.value=normRows[normRows.length-1].d;
+    }else{
+      s.value=today;
+    }
+    var now=new Date();
+    var hh=("0"+now.getHours()).slice(-2),mm=("0"+now.getMinutes()).slice(-2),ss=("0"+now.getSeconds()).slice(-2);
+    if($("rt-status"))$("rt-status").textContent="เรียลไทม์ "+hh+":"+mm+":"+ss;
     render();
   }).withFailureHandler(function(e){
-    $("tbl-body").innerHTML='<tr><td colspan="5" class="empty">โหลดข้อมูลไม่ได้: '+e.message+'</td></tr>';
+    if($("rt-status"))$("rt-status").textContent="อัปเดตไม่สำเร็จ";
+    if(!silent){
+      $("tbl-body").innerHTML='<tr><td colspan="5" class="empty">โหลดข้อมูลไม่ได้: '+e.message+'</td></tr>';
+    }
   }).getDashboard();
 }
 
@@ -1262,6 +1349,10 @@ function drawBarChart(rs){
   $("bar-chart").innerHTML=svg;
 }
 
+$("btn-rt-refresh").onclick=function(){loadDash(false)};
+document.addEventListener("visibilitychange",function(){
+  if(!document.hidden && $("v-dash").classList.contains("on"))loadDash(true);
+});
 var rz=0;
 window.addEventListener("resize",function(){
   clearTimeout(rz);
