@@ -15,7 +15,7 @@
 <script>
 /* ===== ตัวเชื่อม GitHub Pages -> Apps Script =====
    วาง URL ของ Web app (ลงท้าย /exec) ที่ได้จากการ Deploy ใน Apps Script */
-var WEB_APP_URL="https://script.google.com/macros/s/AKfycby-DusY2_XzdXEON-Umlnmd1g81NaxKLEPJxZIjkPEpmy-ZCmEUIZrazGa0mzhL3ud8/exec";
+var WEB_APP_URL="https://script.google.com/macros/s/AKfycbx4gL0rdbjSYyh1Srfs2Sj9cwk6YnMdotbaVOLN6v8L5U-XW-n5EmomzHgfZ2kHsEux/exec";
 (function(){
   if(typeof google!=="undefined"&&google.script&&google.script.run)return;
   function make(ok,fail){
@@ -369,6 +369,16 @@ select.date-sel{
 .empty{text-align:center;color:var(--mut);padding:28px 0;font-size:13px}
 </style>
 
+<style id="photoview">
+.m-stage{max-width:100%;max-height:78vh;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom;border-radius:10px}
+.modal .m-stage img{display:block;max-width:100%;max-height:78vh;margin:0 auto;border-radius:10px;cursor:zoom-in;filter:none}
+.modal.zoom .m-stage img{max-width:none;max-height:none;width:210%;cursor:zoom-out}
+.modal.bright .m-stage img{filter:brightness(1.35) contrast(1.08) saturate(1.05)}
+.m-tools{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;justify-content:center}
+.m-tools button{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#fff;border-radius:99px;padding:8px 14px;font:inherit;font-size:13px;cursor:pointer}
+.modal.bright #m-bright{background:rgba(34,195,238,.35);border-color:#22c3ee}
+.p-card img{filter:none;image-rendering:auto}
+</style>
 <style id="polish">
 /* =============== 5S Audit · Modern UI polish =============== */
 :root{
@@ -678,7 +688,12 @@ table.dtbl td.c-score{color:var(--ink)}
 <!-- Lightbox ดูรูปขยาย -->
 <div class="modal" id="modal" onclick="this.classList.remove('on')">
   <button type="button" class="m-nav" id="m-prev" onclick="galStep(-1,event)" aria-label="ก่อนหน้า">‹</button>
-  <img id="m-img" src="" onerror="imgErr(this)" onclick="event.stopPropagation()">
+  <div class="m-stage" id="m-stage" onclick="event.stopPropagation()"><img id="m-img" src="" onerror="imgErr(this)" onclick="toggleZoom(event)"></div>
+  <div class="m-tools" onclick="event.stopPropagation()">
+    <button type="button" id="m-bright" onclick="toggleBright()">☀ ปรับให้สว่างขึ้น</button>
+    <button type="button" onclick="toggleZoom(event)">🔍 ซูม</button>
+    <button type="button" onclick="openFull()">⤢ เปิดรูปเต็ม</button>
+  </div>
   <button type="button" class="m-nav r" id="m-next" onclick="galStep(1,event)" aria-label="ถัดไป">›</button>
   <p id="m-cap"></p>
 </div>
@@ -795,6 +810,7 @@ function findArea(t){
 function openForm(area){
   stop();msg("");
   CUR_AREA=[normCode(area[0]),String(area[1]||area[0]).trim()];
+  if(CUR_AREA[1]===CUR_AREA[0]){var _f=AREAS.filter(function(x){return x[0]===CUR_AREA[0]})[0];if(_f)CUR_AREA=[_f[0],_f[1]]}
   SCORES={};PHOTOS={};
   $("f-code").textContent=CUR_AREA[0];
   $("f-name").textContent=CUR_AREA[1];
@@ -866,18 +882,42 @@ var MAXP=6;
 function plist(v){return !v?[]:(Array.isArray(v)?v:[v])}
 function countPhotos(p){var n=0;if(p)for(var k in p)n+=plist(p[k]).length;return n}
 
+/* ย่อรูปให้คมชัด (ด้านยาว 1600px, JPEG 85%) + ปรับแสงอัตโนมัติเมื่อรูปมืด */
+var PHOTO_MAX=1600,PHOTO_Q=0.85,PHOTO_LIMIT=900000;   /* ไม่เกิน ~900 KB ต่อรูป */
+function autoEnhance(c,ctx2){
+  var w=c.width,h=c.height;
+  var sw=Math.min(w,200),sh=Math.max(1,Math.round(h*sw/w));
+  var t=document.createElement("canvas");t.width=sw;t.height=sh;
+  var tc=t.getContext("2d");tc.drawImage(c,0,0,sw,sh);
+  var d=tc.getImageData(0,0,sw,sh).data,hist=new Array(256).fill(0),n=sw*sh,sum=0;
+  for(var i=0;i<d.length;i+=4){var y=Math.round(0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]);hist[y]++;sum+=y}
+  var mean=sum/n;
+  if(mean>=118)return;                                  /* สว่างพอแล้ว ไม่ปรับ */
+  var lo=0,hi=255,acc=0;
+  for(var a=0;a<256;a++){acc+=hist[a];if(acc>=n*0.01){lo=a;break}}
+  acc=0;for(var b=255;b>=0;b--){acc+=hist[b];if(acc>=n*0.005){hi=b;break}}
+  if(hi-lo<40){lo=0;hi=255}
+  var m2=Math.max(0.02,Math.min(0.98,(mean-lo)/Math.max(1,hi-lo)));
+  var gamma=Math.max(0.42,Math.min(1,Math.log(0.5)/Math.log(m2)));   /* ดึงค่าเฉลี่ยเข้าใกล้กลางภาพ (จำกัดกำลังปรับ) */
+  var lut=new Uint8ClampedArray(256);
+  for(var v=0;v<256;v++){var x=Math.max(0,Math.min(1,(v-lo)/Math.max(1,hi-lo)));lut[v]=Math.round(255*Math.pow(x,gamma))}
+  var img=ctx2.getImageData(0,0,w,h),p=img.data;
+  for(var k=0;k<p.length;k+=4){p[k]=lut[p[k]];p[k+1]=lut[p[k+1]];p[k+2]=lut[p[k+2]]}
+  ctx2.putImageData(img,0,0);
+}
 function compressWebPhoto(img){
-  var sizes=[480,380,300],quals=[0.62,0.50,0.40];
+  var w=img.naturalWidth,h=img.naturalHeight;
   var c=document.createElement("canvas"),ctx2=c.getContext("2d");
+  var sizes=[PHOTO_MAX,1400,1200,1000],quals=[PHOTO_Q,0.82,0.78,0.72],out="";
   for(var i=0;i<sizes.length;i++){
-    var max=sizes[i],w=img.naturalWidth,h=img.naturalHeight;
-    var r=Math.min(1,max/Math.max(w,h));
+    var r=Math.min(1,sizes[i]/Math.max(w,h));
     c.width=Math.max(1,Math.round(w*r));c.height=Math.max(1,Math.round(h*r));
     ctx2.drawImage(img,0,0,c.width,c.height);
-    var d=c.toDataURL("image/jpeg",quals[i]);
-    if(d.length<=44000)return d;
+    try{autoEnhance(c,ctx2)}catch(e){}
+    out=c.toDataURL("image/jpeg",quals[i]);
+    if(out.length<=PHOTO_LIMIT)return out;
   }
-  return c.toDataURL("image/jpeg",0.35);
+  return out;
 }
 function pickPhoto(k,inp){
   var f=inp.files&&inp.files[0];
@@ -921,32 +961,54 @@ $("f-sub").onclick=function(){
     $("f-msg").scrollIntoView({behavior:"smooth",block:"center"});
     return;
   }
-  $("f-msg").textContent="กำลังบันทึกข้อมูลและอัปโหลดรูปภาพ ("+countPhotos(PHOTOS)+" รูป)…";
+  var queue=[];
+  KEYS.forEach(function(k){plist(PHOTOS[k]).forEach(function(d,i){queue.push({item:k,idx:i+1,data:d})})});
+  var total=queue.length,area=CUR_AREA.slice();
+  $("f-msg").textContent="กำลังบันทึกคะแนน…";
   $("f-msg").className="msg";
   $("f-sub").className="btn off";
   $("f-sub").textContent="กำลังบันทึก…";
 
-  var NSENT=countPhotos(PHOTOS);
-  var payload={
-    code:CUR_AREA[0],
-    name:CUR_AREA[1],
-    scores:KEYS.map(function(k){return SCORES[k]}),
-    photos:PHOTOS
-  };
-
-  google.script.run.withSuccessHandler(function(res){
-    alert("บันทึกผลการตรวจ "+CUR_AREA[0]+" เรียบร้อยแล้ว (รวม "+res.total+" คะแนน)"+(res.sheet?"\nบันทึกที่ "+res.sheet+" แถวที่ "+res.row:"")+"\nรูปภาพ: ส่ง "+NSENT+" · เซิร์ฟเวอร์ได้รับ "+(res.photosReceived===undefined?"?":res.photosReceived)+" · บันทึกสำเร็จ "+(res.photos===undefined?"?":res.photos)+(res.photoError?"\n\nข้อผิดพลาดรูป: "+res.photoError:""));
+  function finish(res,okPhotos,failed){
+    var msgTxt="บันทึกผลการตรวจ "+area[0]+" เรียบร้อยแล้ว (รวม "+res.total+" คะแนน)"+(res.sheet?"\nบันทึกที่ "+res.sheet+" แถวที่ "+res.row:"")+"\nรูปภาพ: อัปโหลดสำเร็จ "+okPhotos+" จาก "+total+" รูป";
+    if(failed.length)msgTxt+="\n\nรูปที่อัปโหลดไม่สำเร็จ "+failed.length+" รูป (คะแนนบันทึกแล้ว): "+failed[0].err;
+    alert(msgTxt);
     DASH=null;
     $("form-box").style.display="none";
     $("dock").classList.remove("on");
     $("scan-box").style.display="block";
     tab(2);
+  }
+
+  /* ขั้นที่ 1: บันทึกคะแนนอย่างเดียว (คำขอเล็ก) แล้วค่อยอัปโหลดรูปทีละรูป */
+  google.script.run.withSuccessHandler(function(res){
+    if(!total){finish(res,0,[]);return}
+    var okCount=0,failed=[],pos=0;
+    function next(){
+      if(pos>=queue.length){finish(res,okCount,failed);return}
+      var q=queue[pos++],tries=0;
+      $("f-msg").textContent="กำลังอัปโหลดรูป "+pos+" / "+total+" (ข้อ "+q.item+")…";
+      (function send(){
+        tries++;
+        google.script.run.withSuccessHandler(function(){okCount++;next()})
+        .withFailureHandler(function(e){
+          if(tries<3){setTimeout(send,800*tries);return}
+          failed.push({item:q.item,err:e.message});next();
+        }).addPhoto({row:res.row,code:res.code||area[0],dateStr:res.dateStr,item:q.item,idx:q.idx,data:q.data});
+      })();
+    }
+    next();
   }).withFailureHandler(function(e){
     $("f-sub").className="btn";
     $("f-sub").textContent="บันทึกผลตรวจ";
     $("f-msg").textContent="บันทึกไม่สำเร็จ: "+e.message;
     $("f-msg").className="msg bad";
-  }).submitAudit(payload);
+  }).submitAudit({
+    code:area[0],
+    name:area[1],
+    scores:KEYS.map(function(k){return SCORES[k]}),
+    photos:{}
+  });
 };
 
 /* ---------- QR Scanner ---------- */
@@ -1097,6 +1159,7 @@ function showImg(url,cap,e){
   GCUR={g:null,i:0};
   $("m-img").dataset.t=0;$("m-img").src=resolvePhotoSrc(url);$("m-cap").textContent=cap||"";
   $("m-prev").style.display=$("m-next").style.display="none";
+  $("modal").classList.remove("zoom","bright");
   $("modal").classList.add("on");
 }
 function openGal(g,i,e){
@@ -1107,7 +1170,19 @@ function openGal(g,i,e){
   var srcUrl=resolvePhotoSrc(p.id);if(!srcUrl){GCUR={g:null,i:0};return}
   $("m-img").dataset.t=0;$("m-img").src=srcUrl;$("m-cap").textContent=p.cap||"";
   var many=list.length>1;$("m-prev").style.display=$("m-next").style.display=many?"block":"none";
+  $("modal").classList.remove("zoom");
   $("modal").classList.add("on");
+}
+function toggleZoom(e){if(e)e.stopPropagation();$("modal").classList.toggle("zoom")}
+function toggleBright(){$("modal").classList.toggle("bright")}
+function openFull(){
+  var src=$("m-img").src;if(!src)return;
+  if(src.indexOf("data:")===0){
+    try{var p=src.split(","),mime=p[0].match(/:(.*?);/)[1],bin=atob(p[1]),u=new Uint8Array(bin.length);
+      for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+      src=URL.createObjectURL(new Blob([u],{type:mime}));}catch(e){}
+  }
+  window.open(src,"_blank");
 }
 function galStep(d,e){if(e)e.stopPropagation();if(GCUR.g)openGal(GCUR.g,GCUR.i+d)}
 document.addEventListener("keydown",function(e){
